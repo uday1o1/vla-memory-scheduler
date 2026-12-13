@@ -42,19 +42,19 @@ Video: \href{\videourl}{\nolinkurl{video}}}}
 \begin{abstract}
 Vision-language-action driving models can outgrow the GPUs they share.
 oom-free-alpamayo runs the 22\,GB Alpamayo-R1-10B on smaller GPUs by
-streaming layers from host memory, keeping a fixed number resident,
-chosen once offline. We ask whether switching at runtime among three
-pre-profiled residency configurations (profiles) serves both the model and a
+streaming layers from host memory and keeping a fixed number resident,
+chosen offline. We ask whether switching at runtime among three
+pre-profiled residency configurations (profiles) serves the model and a
 co-located tenant whose memory demand changes better than a static choice, and whether
-residency changes cause deadline misses that a static choice avoids. In \TraceRuns{} runs on an RTX~3090, every static choice fails one
-party: the offline choice refuses the tenant on \StaticFastRefused{} of calls
+residency changes cause deadline misses that a static choice avoids. In \TraceRuns{} runs on an RTX~3090, at the preset deadline every
+static choice fails one party: the offline choice refuses the tenant on \StaticFastRefused{} of calls
 and the smallest profile misses \StaticCompactMiss{} of deadlines. When demand
-changes every two calls, switching built from the upstream system's
+changes every two calls, switching built from oom-free-alpamayo's
 mechanisms serves both parties at the preset deadline on fewer calls than the
 strongest static baseline, choosing once at startup (\UpBothTwo{} against
 \StartupBoth{}, Holm-adjusted $p = \PrimUpBothPadj$),
 because residency changes cause \UpTransMissTwo{} misses per 48-call run. An
-ablation places this cost in copy-back demotion: keeping a pinned
+ablation places this cost in copy-back demotion: a pinned
 host copy cuts change-caused misses to \EvenCleanTransMissTwo{} per run, whereas
 nested placement, which provably moves the fewest layers, does not detectably
 reduce them. Switching never refuses the tenant; with both corrections, at the preset
@@ -105,8 +105,9 @@ makes policies comparable call by call, released with every per-call log
 startup selection, runtime switching and a deadline-aware variant), with
 deadline misses and tenant refusals as joint measures (Section~\ref{sec:trace});
 \item a two-by-two ablation that decomposes the cost of a residency change into
-placement and demotion, and finds that copy-back demotion accounts for most
-change-caused misses, while placement has no detectable effect on them
+placement and demotion, and finds that at 2 calls per phase copy-back
+demotion accounts for most change-caused misses, while placement has no
+detectable effect on them at either churn rate
 (Sections~\ref{sec:cost}
 and~\ref{sec:trace});
 \item boundaries and negative results: under the compute load tested, lowering
@@ -395,7 +396,7 @@ starts at $K=11$ and takes eight steps of a nominal size of 1, 2, 3, 5, 8 or
 12 levels (three up, four down, one up); levels are clamped to $K$ from 2 to
 14, so the paths with longer steps include shorter and empty steps. Over the
 single-level path the evenly spaced rule moves \EvenMovesStepOne{} layers
-where the nested rule moves 8. Six fresh processes on the fourth RTX~3090
+where the nested rule moves \NestMovesStepOne. Six fresh processes on the fourth RTX~3090
 host (PCIe~4.0, driver~\SessionDriver), alternating which
 placement is measured first, give the per-step speedups in Table~\ref{tab:speedup} and
 Fig.~\ref{fig:cost}a: \SpeedupOneUpMean{} times (SD \SpeedupOneUpSD{}) for a
@@ -509,7 +510,9 @@ host copy cuts them from \NestCopyTransMissTwo{} to \BestTransMissTwo{}
 detectably reduce them (\NestCopyTransMissTwo{} against \UpTransMissTwo{});
 the paired differences run from \PlaceDiffMin{} to \PlaceDiffMax{} misses per
 run, \PlaceDiffFavourNested{} of 8 pairs favour nested placement and
-\PlaceDiffZero{} are tied. Nested placement does shorten total change time in
+\PlaceDiffZero{} are tied. Placement is not detectable in the other three
+cells either ($p \ge \PlaceOtherMinP$), where the means differ by at most
+\PlaceOtherMaxDiff{} misses per run. Nested placement does shorten total change time in
 every one of the four placement comparisons (all $p = \MinP$, secondary), and
 under copy back at 2 calls per phase it lowers total misses
 (\NestCopyMissTwo{} against \UpMissTwo{}, $p = \PlaceAllMissP$, secondary,
@@ -689,18 +692,22 @@ preset deadline, against static fast and static compact it does: switching with 
 both parties on more calls than either at both churn rates (secondary,
 $p = \FixedBothP$ each), where static fast refuses the tenant whenever it asks
 for memory and static compact misses most deadlines. Against choosing once at
-startup it does not detectably do so at the preset deadline. At the preset deadline and the faster
+startup it does not detectably do so at the preset deadline, at either churn
+rate (Holm-adjusted $p = \PrimBestBothPadj$ at the faster; secondary at the
+slower). At the preset deadline and the faster
 churn rate, switching built from the upstream mechanisms serves both parties on
 fewer calls (Holm-adjusted $p = \PrimUpBothPadj$), because
 copying layers back to host memory makes about one call in
 \UpTransMissOneIn{} miss: the cost of changing does cause misses. Keeping a pinned host copy removes nearly
-all of those misses; switching, which never refuses the tenant, then trades
-refusals for misses against startup selection (secondary, $p = \MinP$ each),
-and, among the deadlines
-rescored (1.00 to 1.50 times the mid profile's latency), serves both on more
-calls only with more slack (exploratory). Which layers move matters much less: a nested order
-moves the fewest layers but does not detectably change how many misses a
-change causes. On this testbed the results therefore recommend, in order: keep the host
+all of those misses (Holm-adjusted $p = \PrimDemotionPadj$); switching with
+both corrections, which never refuses the tenant, then trades refusals for
+misses against startup selection at both churn rates (secondary, $p = \MinP$
+each), and, among the deadlines rescored (1.00 to 1.50 times the mid profile's
+latency), serves both on more calls at both churn rates only with more slack
+(exploratory). Which layers move matters much less: a nested order moves the
+fewest layers but does not detectably change how many misses a change causes
+(Holm-adjusted $p = \PrimPlacementPadj$ at the faster churn rate under copy
+back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results therefore recommend, in order: keep the host
 copy where host memory can hold it pinned; without one, prefer a
 configuration that need not change; and use a nested order, which showed no
 detectable steady-state cost.
