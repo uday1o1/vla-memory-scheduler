@@ -527,7 +527,8 @@ def deadline_policy(out):
     for L in (2, 6):
         c = cmp("mean_latency_s", rt("nested", "copy", L, "deadline"), rt("nested", "copy", L))
         assert c["mean_x"] > c["mean_y"] and c["p"] == out["_pmin"]
-    # the two highest both-served of any arm, not detectably above startup at either churn rate
+    # not detectably more than startup selection at either churn rate, with one p
+    # and one count of identical pairs for both (the paper prints each once)
     ps, same = set(), set()
     for L in (2, 6):
         c = cmp("both_served", rt("nested", "copy", L, "deadline"), STARTUP)

@@ -61,8 +61,8 @@ reduce them. Switching never refuses the tenant; with both corrections it is not
 different from startup selection on calls with
 both served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
 Under copy back with nested placement, a deadline-aware policy that changes
-less often lowers misses at a latency cost. Separately, lowering residency did not offset the compute contention
-tested.
+less often lowers misses at a latency cost. Separately, on another RTX~3090, lowering residency did not offset the
+compute contention tested.
 \end{abstract}
 
 \section{Introduction}
@@ -105,8 +105,8 @@ makes policies comparable call by call, released with every per-call log
 startup selection, runtime switching and a deadline-aware variant), with
 deadline misses and tenant refusals as joint measures (Section~\ref{sec:trace});
 \item a two-by-two ablation that decomposes the cost of a residency change into
-placement and demotion, and finds that at the preset deadline and 2 calls per
-phase copy-back demotion accounts for most change-caused misses, while
+placement and demotion, and finds that, at the preset deadline, copy-back
+demotion accounts for most change-caused misses at 2 calls per phase and
 placement has no detectable effect on them at either churn rate
 (Sections~\ref{sec:cost}
 and~\ref{sec:trace});
@@ -284,8 +284,8 @@ two-sided Wilcoxon signed-rank test \cite{wilcoxon1945}, exact as SciPy
 \cite{virtanen2020scipy} computes it from version 1.15. With eight pairs the smallest
 attainable $p$ is \MinP{}, and $p < 0.05$ needs at least \MinPairsDetect{}
 differing pairs, all or nearly all in one direction. Trace comparisons reported
-as no detectable difference are therefore stated with their paired
-distribution or their largest difference.
+as no detectable difference are therefore stated in Section~\ref{sec:experiments}
+with their paired distribution or their largest difference.
 
 The \emph{primary family} is the five comparisons that answer Q1 and Q2 at the
 faster churn rate, one per claim (Table~\ref{tab:primary}). It was named when
@@ -295,7 +295,7 @@ reported uncorrected. A difference between trace arms is stated in words only
 when its $p$ (Holm-adjusted for the primary family) is below 0.05.
 
 \begin{table}[t]
-\caption{Primary family, 2 calls per phase (startup selection, which never
+\caption{Primary family, at the preset deadline and 2 calls per phase (startup selection, which never
 changes residency, ran at 6). Values are means over 8 paired
 repetitions; $p$ is the exact two-sided Wilcoxon signed-rank test.}
 \label{tab:primary}
@@ -523,7 +523,7 @@ memory falls from several seconds to under half a second.
 
 \begin{table}[t]
 \caption{Two-by-two ablation of the residency change under runtime switching,
-at 6 / 2 calls per phase: change-caused misses and change time are means over
+at the preset deadline and 6 / 2 calls per phase: change-caused misses and change time are means over
 8 paired repetitions; tenant wait is the median over repetitions of each run's
 median wait after a rise in demand.}
 \label{tab:ablation}
