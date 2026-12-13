@@ -1,7 +1,7 @@
 """Figures for the trace experiment, and an animation of one run for the demo.
 
-    python experiments/trace/plot.py                    # figures/trace_*.png
-    python experiments/trace/plot.py --animate out.mp4  # also the PNGs; needs ffmpeg
+    python experiments/trace/plot.py                    # figures/trace_*.{pdf,svg}
+    python experiments/trace/plot.py --animate out.mp4  # also the figures; needs ffmpeg
 
 The timeline shows one repetition call by call: the tenant's demand, and
 each call's latency with the residency change charged to it, against the
@@ -9,8 +9,11 @@ deadline. The three arms shown are the upstream
 mechanisms (evenly spaced placement, copy demotion), evenly spaced placement
 with a host copy kept, and nested placement with a host
 copy kept. The bar chart counts misses caused by a residency change for every
-switching arm, and the sensitivity figure scores the four runtime arms against
-deadlines other than the one fixed before the run.
+switching arm, and the sensitivity figure rescores the share of calls with
+both parties served against deadlines other than the one fixed before the
+run, for five arms that do not read the deadline: switching with both
+corrections and with the upstream mechanisms (two calls per phase), startup
+selection, static compact and static fast.
 """
 from __future__ import annotations
 
@@ -25,18 +28,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "legend.fontsize": 7,
+                     "svg.fonttype": "none", "pdf.fonttype": 42})
+
 REPO = Path(__file__).resolve().parents[2]
 SHOWN = {
     ("runtime", "upstream", "copy"): ("Upstream mechanisms: evenly spaced, copy back", "#b5452f"),
     ("runtime", "upstream", "clean"): ("Evenly spaced, host copy", "#d9a520"),
     ("runtime", "nested", "clean"): ("Nested, host copy", "#2f6db5"),
-}
-
-RUNTIME_ARMS = {
-    ("runtime", "upstream", "copy"): ("evenly spaced, copy back (upstream mechanisms)", "#b5452f"),
-    ("runtime", "nested", "copy"): ("nested, copy back", "#e08a6e"),
-    ("runtime", "upstream", "clean"): ("evenly spaced, host copy", "#d9a520"),
-    ("runtime", "nested", "clean"): ("nested, host copy", "#2f6db5"),
 }
 
 
@@ -52,7 +51,7 @@ def timeline(runs, phase_calls, rep, ax_top, ax_bot, upto=None):
     n = len(any_run["demands"]) if upto is None else upto
     x = range(n)
     ax_top.step(x, any_run["demands"][:n], where="mid", color="#555", lw=1.5)
-    ax_top.set_ylabel("tenant GB")
+    ax_top.set_ylabel("demand\n(GB)")
     ax_top.set_ylim(-0.5, max(any_run["demands"]) + 1.5)
     for key, (label, color) in SHOWN.items():
         r = sel.get(key)
@@ -63,11 +62,13 @@ def timeline(runs, phase_calls, rep, ax_top, ax_bot, upto=None):
         ax_bot.plot(range(len(ys)), ys, marker="o", ms=3, lw=1.2, color=color, label=label)
     d = any_run["deadline_s"]
     ax_bot.axhline(d, color="#222", ls="--", lw=1)
-    ax_bot.text(0, d, f" deadline {d:.2f}s", va="bottom", fontsize=8)
+    ax_bot.text(len(any_run["demands"]) - 0.5, d, f"deadline {d:.2f} s ", va="bottom",
+                ha="right", fontsize=7)
     ax_bot.set_xlabel("call")
-    ax_bot.set_ylabel("latency incl. change, s")
+    ax_bot.set_ylabel("latency including\nresidency change (s)")
     ax_bot.set_xlim(-0.5, len(any_run["demands"]) - 0.5)
-    ax_bot.legend(fontsize=7, loc="upper right")
+    ax_top.legend(*ax_bot.get_legend_handles_labels(), fontsize=7, loc="lower left",
+                  bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, borderaxespad=0.2)
 
 
 # The two-by-two first, upstream mechanisms to both corrections, then the policy
@@ -108,33 +109,39 @@ def bars(runs, ax):
     ax.legend(fontsize=8)
 
 
-def sensitivity(runs, axes):
-    """Deadline misses of the runtime arms against the deadline.
+# Arms rescored against other deadlines: (policy, placement, demotion), calls
+# per phase, label, colour, line style. Static and startup arms ran at 6 calls
+# per phase only; they never change residency, so the churn rate cannot
+# affect them.
+SENSITIVITY = [
+    (("runtime", "nested", "clean"), 2, "switching, both corrections", "#2f6db5", "-"),
+    (("runtime", "upstream", "copy"), 2, "switching, upstream mechanisms", "#b5452f", "-"),
+    (("startup", "nested", "copy"), 6, "startup selection", "#222222", "-"),
+    (("static_compact", "nested", "copy"), 6, "static compact", "#777777", "--"),
+    (("static_fast", "nested", "copy"), 6, "static fast", "#777777", ":"),
+]
 
-    The runtime policy never consults the deadline, so its recorded calls can
-    be scored against any deadline after the fact. All four arms choose the
-    same profiles, so the gaps between them are what residency changes cost.
-    Total misses are plotted rather than those caused by a change, because a
-    deadline tight enough for inference alone to miss would otherwise make the
-    count fall as the deadline tightens. The dotted line is the deadline fixed
-    before the run.
+
+def sensitivity(runs, ax):
+    """Share of calls with both parties served against the deadline.
+
+    Only the deadline policy reads the deadline, so the recorded calls of
+    every other arm can be scored against any deadline after the fact. The
+    dotted vertical line is the deadline fixed before the run.
     """
     mid = runs[0]["deadline_s"] / 1.15
-    mults = [1.0 + i * 0.005 for i in range(71)]
-    churns = sorted({arm(r)[1] for r in runs if arm(r)[0][0] == "runtime"}, reverse=True)
-    for ax, L in zip(axes, churns):
-        for key, (label, color) in RUNTIME_ARMS.items():
-            rs = [r for r in runs if arm(r) == (key, L)]
-            if not rs:
-                continue
-            ys = [statistics.mean(sum(c["total_s"] is None or c["total_s"] > mid * m
-                                      for c in r["calls"]) for r in rs) for m in mults]
-            ax.plot(mults, ys, color=color, lw=1.5, label=label)
-        ax.axvline(1.15, color="#222", ls=":", lw=1)
-        ax.set_title(f"{L} calls per phase", fontsize=9)
-        ax.set_xlabel("deadline, multiple of the mid profile's latency")
-    axes[0].set_ylabel("deadline misses\n(mean per 48-call run)")
-    axes[-1].legend(fontsize=7, loc="upper right")
+    mults = [1.0 + i * 0.005 for i in range(101)]
+    for key, L, label, color, ls in SENSITIVITY:
+        rs = [r for r in runs if arm(r) == (key, L)]
+        ys = [statistics.mean(sum(c["total_s"] is not None and c["total_s"] <= mid * m
+                                  and c["tenant_admitted"] for c in r["calls"]) / len(r["demands"])
+                              for r in rs) for m in mults]
+        ax.plot(mults, ys, color=color, ls=ls, lw=1.4, label=label)
+    ax.axvline(1.15, color="#222", ls=":", lw=0.8)
+    ax.set_xlabel("deadline, multiple of the mid profile's latency")
+    ax.set_ylabel("share of calls with both served")
+    ax.set_ylim(0, 1.02)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=2, frameon=False)
 
 
 def main() -> None:
@@ -148,22 +155,23 @@ def main() -> None:
     runs = json.loads(args.input.read_text())["runs"]
     args.outdir.mkdir(exist_ok=True)
 
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(9, 5), sharex=True,
-                                 gridspec_kw={"height_ratios": [1, 3]})
+    def save(fig, name):
+        fig.tight_layout(pad=0.3)
+        for ext in ("pdf", "svg"):
+            fig.savefig(args.outdir / f"{name}.{ext}")
+
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(7.0, 2.7), sharex=True,
+                                 gridspec_kw={"height_ratios": [1, 2.6]})
     timeline(runs, args.phase_calls, args.rep, a1, a2)
-    fig.tight_layout()
-    fig.savefig(args.outdir / f"trace_timeline_L{args.phase_calls}.png", dpi=160)
+    save(fig, f"trace_timeline_L{args.phase_calls}")
 
-    fig, ax = plt.subplots(figsize=(9, 4))
+    fig, ax = plt.subplots(figsize=(7.0, 2.6))
     bars(runs, ax)
-    fig.tight_layout()
-    fig.savefig(args.outdir / "trace_transition_misses.png", dpi=160)
+    save(fig, "trace_transition_misses")
 
-    n_l = len({arm(r)[1] for r in runs if arm(r)[0][0] == "runtime"})
-    fig, axes = plt.subplots(1, n_l, figsize=(4.5 * n_l, 3.6), sharey=True, squeeze=False)
-    sensitivity(runs, list(axes[0]))
-    fig.tight_layout()
-    fig.savefig(args.outdir / "trace_deadline_sensitivity.png", dpi=160)
+    fig, ax = plt.subplots(figsize=(3.4, 2.75))
+    sensitivity(runs, ax)
+    save(fig, "trace_deadline_sensitivity")
     print(f"Saved figures to {args.outdir}")
 
     if args.animate:

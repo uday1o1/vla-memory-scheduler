@@ -8,9 +8,9 @@
 #              compute contention: the primary results. The committed data
 #              hold about 21 hours of timed calls (the trace experiment about
 #              18.5), plus setup and model loading.
-#   placement  transition cost, latency parity, output equivalence, the
-#              end-to-end placement comparison and spread against latency.
-#              Several hours.
+#   placement  transition cost (six fresh processes, then latency parity),
+#              output equivalence, the end-to-end placement comparison and
+#              spread against latency. Several hours.
 #   VLA_RESULTS  where results go (default: results/ in this repository, so the
 #                committed data/ is never overwritten)
 #   VENV         a virtualenv to activate, if none is active (as in setup)
@@ -23,8 +23,8 @@
 # Requirements: a 24GB NVIDIA GPU for the trace experiment (it checks before
 # starting and refuses a card on which its design cannot separate the
 # policies), host memory for the model plus a pinned copy of its 36
-# language-model layers (12.94GB) when a host copy is kept, disk for the 22GB
-# of model weights and the Python environment, and a Hugging Face token as
+# language-model layers (12.94GB, where GB is 2^30 bytes as for every measured size here) when a
+# host copy is kept, disk for the model's weight files (22GB, decimal) and the Python environment, and a Hugging Face token as
 # described in setup_instance.sh.
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -72,6 +72,14 @@ if [ "$WHAT" != placement ]; then
 fi
 
 if [ "$WHAT" != core ]; then
+  # Transition cost in six fresh processes, alternating which placement each
+  # measures first, as in data/transition_sessions_3090/.
+  mkdir -p "$R/transition_sessions"
+  for i in 1 2 3 4 5 6; do
+    if [ $((i % 2)) -eq 1 ]; then first=upstream; extra=""; else first=nested; extra="--nested-first"; fi
+    stage "session$i" python experiments/placement/benchmark.py --max-k 14 --transition-reps 5 --skip-latency \
+      $extra --output "$R/transition_sessions/s${i}_${first}_first.json"
+  done
   stage bench        python experiments/placement/benchmark.py --max-k 14 --transition-reps 5 --latency-reps 5 --latency-warmup 3
   stage bench_swap   python experiments/placement/benchmark.py --max-k 14 --transition-reps 1 --latency-reps 5 --latency-warmup 3 --nested-first --output "$R/placement_bench_nestedfirst.json"
   stage correctness  python experiments/placement/correctness.py
@@ -87,5 +95,5 @@ echo "Done. Compare against the committed results with:"
   python experiments/trace/analyze.py --input "$R/trace_results.json"
   python experiments/trace/plot.py --input "$R/trace_results.json" --outdir "$R/figures"
 MSG
-[ "$WHAT" != core ] && echo "  python experiments/placement/bench_analyze.py --dir \"$R\""
+[ "$WHAT" != core ] && echo "  python experiments/placement/bench_analyze.py --dir \"$R\" --sessions \"$R/transition_sessions\""
 echo "  and data/calibration_3090.json, data/vram_per_k_3090.json against $R/."

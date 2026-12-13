@@ -1,0 +1,11 @@
+# Host of the transition sessions, recorded with the commands below
+$ nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv
+name, memory.total [MiB], driver_version, pcie.link.gen.max, pcie.link.width.max
+NVIDIA GeForce RTX 3090, 24576 MiB, 595.99.02, 4, 16
+$ lscpu | grep "Model name"
+Model name:                              AMD EPYC 7502 32-Core Processor
+$ python -c "import sys, torch; print(sys.version.split()[0], torch.__version__, torch.version.cuda)"
+3.12.16 2.8.0+cu128 12.8
+$ free -g | head -2
+               total        used        free      shared  buff/cache   available
+Mem:             251         130          69          24          77         120
