@@ -79,7 +79,8 @@ memory but 1\,GB, and never revisited.
 
 A GPU shared with other workloads is not the model's alone, and their memory
 demand can change while the model runs. A residency level sized for the whole card then
-fails in one of two ways: it cannot start when another process already holds memory, or, once
+fails in one of two ways: it cannot load or finish a call when another process already holds the
+memory it was sized to use, or, once
 running, it refuses memory to a process that needs it, because GPU memory
 cannot be taken back from the process that holds it. A level chosen small
 enough for the worst case runs slowly all the time.
@@ -264,7 +265,7 @@ for the fast profile when the tenant is idle, the mid profile at 8\,GB and only
 the compact profile at 11\,GB. Before the trace experiment runs, a check
 refuses profiles under which the trace cannot separate the policies.
 
-\subsection{Measures and statistics}
+\subsection{Measures and statistics}\label{sec:stats}
 
 Memory sizes are in units of $2^{30}$ bytes, as PyTorch reports them; the
 model's 22\,GB is the decimal size of its weight files. A call \emph{misses}
@@ -280,8 +281,10 @@ The repetitions cycle through six driving clips from NVIDIA's
 PhysicalAI-Autonomous-Vehicles dataset \cite{nvidia2025physicalai}, so two
 clips appear twice; every arm in a repetition uses the same clip, arm order is
 shuffled, and arms are paired by repetition. Arms are compared with the
-two-sided Wilcoxon signed-rank test \cite{wilcoxon1945}, exact as SciPy
-\cite{virtanen2020scipy} computes it from version 1.15. With eight pairs the smallest
+two-sided Wilcoxon signed-rank test \cite{wilcoxon1945}, with the default
+method of SciPy \cite{virtanen2020scipy} from version 1.15, which is exact at
+eight pairs: when paired differences tie or are zero it enumerates all $2^8$
+sign assignments. With eight pairs the smallest
 attainable $p$ is \MinP{}, and $p < 0.05$ needs at least \MinPairsDetect{}
 differing pairs, all or nearly all in one direction. Trace comparisons reported
 as no detectable difference are therefore stated in Section~\ref{sec:experiments}
@@ -297,7 +300,9 @@ when its $p$ (Holm-adjusted for the primary family) is below 0.05.
 \begin{table}[t]
 \caption{Primary family, at the preset deadline and 2 calls per phase (startup selection, which never
 changes residency, ran at 6). Values are means over 8 paired
-repetitions; $p$ is the exact two-sided Wilcoxon signed-rank test.}
+repetitions: shares of the 48 calls, except change-caused misses, which are
+counts per run; $p$ is the two-sided Wilcoxon signed-rank test of
+Section~\ref{sec:stats}.}
 \label{tab:primary}
 \centering
 \footnotesize

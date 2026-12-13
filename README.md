@@ -119,7 +119,7 @@ The paper gives the full results with their statistics; this is a summary.
 
 ![Latency and GPU memory by residency level](figures/residency_tradeoff.svg)
 
-**Static residency against switching, under a changing tenant.** The primary experiment. A second process holds GPU memory following a pattern of 8, 11, 8, 0, 8, 0, 11 and 0 GB over 48 calls, each phase lasting 6 calls (one pass of the pattern) or 2 calls (three passes). Before each call the switching policy is given the memory the tenant leaves it (total memory minus the tenant's demand minus a 1GB margin) and takes the fastest profile that fits. Eight repetitions over six clips, arm order shuffled, paired by repetition; exact two-sided Wilcoxon signed-rank tests (scipy 1.15 or later). Means over 8 repetitions at the preset 13.80s deadline:
+**Static residency against switching, under a changing tenant.** The primary experiment. A second process holds GPU memory following a pattern of 8, 11, 8, 0, 8, 0, 11 and 0 GB over 48 calls, each phase lasting 6 calls (one pass of the pattern) or 2 calls (three passes). Before each call the switching policy is given the memory the tenant leaves it (total memory minus the tenant's demand minus a 1GB margin) and takes the fastest profile that fits. Eight repetitions over six clips, arm order shuffled, paired by repetition; two-sided Wilcoxon signed-rank tests with scipy's default method (1.15 or later), which at eight pairs enumerates every sign assignment when differences tie or are zero. Means over 8 repetitions at the preset 13.80s deadline:
 
 | policy | calls per phase | miss rate | tenant refused | both served | mean latency (s) |
 |---|---|---|---|---|---|
