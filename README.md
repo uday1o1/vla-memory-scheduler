@@ -22,7 +22,7 @@ One repetition at 2 calls per phase: the tenant's demand (top) and each call's l
 `paper/main.pdf` is the paper, in IEEE conference format. Every number in it is a macro that `paper/make_numbers.py` computes from the experiment logs in `data/`, with assertions on each claim the text makes about it (a count, a direction, a significance threshold), so a changed log fails the build instead of leaving a stale number. `paper/check_paper.py` then refuses a number typed into the text, a raster image, an unembedded font or an undefined reference.
 
 ```
-bash paper/build.sh            # numbers, figures, PDF, checks (needs tectonic)
+bash paper/build.sh            # numbers, figures, PDF, checks (needs tectonic and poppler)
 bash paper/build.sh --final    # also refuses pending values and an unset video link
 ```
 
@@ -192,7 +192,7 @@ python experiments/placement/plot.py       # Fig. 3
 python experiments/trace/plot.py           # Figs. 4 and 5, and the per-arm bar chart
 python experiments/trace/plot.py --animate figures/trace_demo_L2.mp4   # needs ffmpeg
 python paper/make_numbers.py               # every number in the paper, with its assertions
-bash paper/build.sh                        # all of the above for the paper, then the PDF; needs tectonic
+bash paper/build.sh                        # all of the above for the paper, then the PDF; needs tectonic and poppler
 ```
 
 The upstream placement rule is reproduced in `scheduler/placement.py`, so comparisons against it need neither the upstream package nor a GPU; its self-check confirms the reproduction matches the original at every residency level whenever the original is installed.
