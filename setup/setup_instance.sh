@@ -1,12 +1,14 @@
 #!/bin/bash
-# Prepare a fresh rented GPU instance to run these experiments.
+# Prepare a fresh cloud GPU instance to run these experiments.
 #
 # The upstream README is not sufficient on its own. Three things it does not
 # say:
 #   1. oom-free-alpamayo needs the alpamayo_r1 package, which lives in a
 #      separate repository (NVlabs/alpamayo) that the README does not name.
-#   2. Plain pip fails on flash-attn, which imports torch during its own build.
-#      uv with --no-build-isolation-package is what works.
+#   2. Plain pip fails on flash-attn, which imports torch during its own build,
+#      so flash-attn must be built without isolation: uv with
+#      --no-build-isolation-package flash-attn, or pip with --no-build-isolation
+#      once torch, hatchling, packaging and wheel are installed.
 #   3. accelerate is required but listed nowhere.
 #
 # The environment needs Python 3.12: alpamayo_r1 declares requires-python
@@ -46,8 +48,9 @@ if [ -z "${HF_TOKEN:-}" ]; then
 fi
 
 # WORKDIR is where the upstream clones go. It defaults to the
-# parent of this repository, so scheduler/paths.py finds the clones as siblings
-# without configuration. Override it for a machine laid out differently.
+# parent of this repository, so scheduler/paths.py finds oom-free-alpamayo, and
+# scheduler/provenance.py the commits of both clones, as siblings without
+# configuration. Override it for a machine laid out differently.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKDIR="${WORKDIR:-$(dirname "$REPO_ROOT")}"
 mkdir -p "$WORKDIR"
@@ -72,11 +75,11 @@ if [ "$(id -u)" = "0" ] && ls /etc/ld.so.conf.d/*compat* >/dev/null 2>&1 \
         grep -q "cuda.*compat" "$f" && mv "$f" "$f.disabled"
     done
     ldconfig
-    echo "  CUDA forward-compatibility libraries unregistered (unsupported on this GPU)"
+    echo "  CUDA forward-compatibility library entries, if any, unregistered (unsupported on GeForce)"
 fi
 
 # Activate a virtualenv only if one is present and none is already active.
-# Rented images often ship one; a local machine usually does not.
+# Some cloud GPU images ship one at /venv/main, which is checked below.
 if [ -z "${VIRTUAL_ENV:-}" ] && [ -n "${VENV:-}" ] && [ -f "$VENV/bin/activate" ]; then
     source "$VENV/bin/activate"
 elif [ -z "${VIRTUAL_ENV:-}" ] && [ -f /venv/main/bin/activate ]; then
@@ -98,7 +101,7 @@ echo "  oom-free-alpamayo $(git -C oom-free-alpamayo rev-parse --short HEAD), al
 echo "=== Python packages ==="
 # flash-attn imports torch during its own build, so it must not be built in
 # isolation. uv exempts only flash-attn; without uv, pip disables isolation for
-# every package, which needs torch and hatchling already installed.
+# every package, which needs torch, hatchling, packaging and wheel already installed.
 cd "$WORKDIR/alpamayo"
 if [ "$PIP" = "uv pip" ]; then
     uv pip install -q -e . --no-build-isolation-package flash-attn
@@ -149,7 +152,8 @@ echo "    python experiments/characterize/vram_per_k.py   # footprint per reside
 echo "    python experiments/characterize/build_profiles.py"
 echo "  then run the policy with VLA_PROFILES pointing at the file it writes."
 echo
-echo "The placement results are hardware independent in move count and should"
-echo "reproduce exactly; only the seconds per move should differ:"
+echo "The placement move counts are hardware independent and reproduce exactly at the"
+echo "same --max-k (the default 33 matches data/placement_bench_4090.json, 14 every"
+echo "*_k14 run); the seconds differ by machine:"
 echo "    python experiments/placement/theory.py      # move-optimality, no GPU needed"
 echo "    python experiments/placement/benchmark.py   # transition cost and latency parity"

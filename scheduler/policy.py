@@ -9,7 +9,7 @@ than restoring the same number (roughly 0.30s against 0.05s per layer on the
 primary RTX 3090 host, data/eviction_copy_nested_3090.json), because a shed
 layer is copied back to pageable host memory and then pinned, while a restored
 layer is one copy from memory already pinned. The copy to pageable memory is
-the main cost; pinning adds about 0.43s per eight layers.
+the main cost; pinning adds about 0.41s per eight layers.
 Hysteresis exists to avoid paying this cost on every call when it is not
 justified by real deadline risk.
 """
@@ -88,11 +88,13 @@ def decide_residency(
     effects. It also derives an empirical contention factor
     (observed / calibration.latency_at(current_k)) used to project what
     OTHER K values would achieve under the same slowdown, assuming the same
-    factor at every K. experiments/contention/interaction.py finds instead a
-    roughly constant added time (about two seconds at K=16, 24 and 33), so
-    the projection overstates the slowdown at low K.
-    Falls back to the clean calibration when not yet available (e.g. the
-    first few calls before a rolling window fills).
+    factor at every K. experiments/contention/interaction.py finds instead an
+    added time that grows only modestly with K (a median of 2.8s at K=16 and
+    3.8s at K=33 on fully contended calls), so the projection overstates the
+    slowdown at low K.
+    Falls back to the clean calibration when it is not yet available (e.g.
+    the first few calls before a rolling window fills) or when gpu_util does
+    not exceed contention_threshold.
 
     Both the miss-check and the projection are grounded in observed latency
     rather than a fixed multiplier, because contention slowdown is not known
@@ -140,8 +142,9 @@ def demo():
     # the effective deadline (~6.19s) below every K's clean latency, so
     # min_k_for_deadline falls back to max_k and the deadline-miss override
     # fires: the policy detects the miss even though residency cannot fix it.
-    # Compute contention adds roughly the same time at every K
-    # (experiments/contention/interaction.py), so no residency level escapes it.
+    # Compute contention adds time at every K, and every contended call at K=33
+    # beats every one at K=16 (experiments/contention/interaction.py), so no
+    # residency level escapes it.
     real_observed_latency = 9.155
     k = decide_residency(state, deadline_s=deadline, gpu_util=0.8,
                           observed_recent_latency=real_observed_latency)

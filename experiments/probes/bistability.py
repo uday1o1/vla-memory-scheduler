@@ -1,7 +1,8 @@
 """Does this machine hold one inference speed, or flip between two?
 
 Effects measured on one RTX 3090 after residency transitions (13.49 percent
-slower after shedding, no decay, no scaling with new pins) could also arise
+slower after shedding, data/transition_residue_3090.json, with no decay and no
+scaling with new pins) could also arise
 if the machine flips between two speeds: the same K=30 -> 16 transition,
 measured twice in one run, gave -0.001 percent and 12.06 percent
 (data/pinning_scaling_3090.json).
@@ -12,9 +13,11 @@ into one of two speeds for stretches at a time, and an experiment reads which
 state it happened to be in rather than the effect of whatever was being
 varied.
 
-This changes nothing and measures repeatedly. One residency level, one clip,
-no transitions, no placement changes: blocks of calls separated by short
-pauses, each block summarized on its own. A machine with one speed produces
+By default this changes nothing and measures repeatedly. One residency level,
+one clip, no transitions, no placement changes: blocks of calls separated by
+short pauses, each block summarized on its own. --rebuild-only adds a pipeline
+rebuild between blocks and --transition-from a round trip through another
+level. A machine with one speed produces
 one cluster. A machine with two produces two, and effects attributed to
 transitions are then artifacts of sampling whichever state was current.
 """
@@ -58,8 +61,9 @@ def main() -> None:
                         "layers at all, which separates reconstruction from "
                         "the layer movement it normally accompanies")
     p.add_argument("--transition-from", type=int, default=None,
-                   help="if set, return to K via this level between blocks, so "
-                        "each block is preceded by one identical transition")
+                   help="if set, go to this level and back to K between blocks "
+                        "(layers move, the pipeline is not rebuilt), so each "
+                        "block is preceded by one identical round trip")
     p.add_argument("--pause", type=float, default=5.0,
                    help="idle seconds between blocks, since a state that "
                         "survives idling is different from one that does not")
@@ -87,7 +91,8 @@ def main() -> None:
     n_vlm = len(loaded.vlm_layers)
     inputs = prepare_inputs_for_clip(loaded, CLIP, device)
 
-    # Placed once. Nothing below changes residency.
+    # Placed once. Only --transition-from moves layers below, and it restores
+    # this placement before each block.
     resident = nested_placement(args.k, n_vlm)
     for i in resident:
         loaded.vlm_layers[i].to(device)
@@ -108,13 +113,18 @@ def main() -> None:
 
     results = {"meta": run_metadata(args), "k": args.k, "blocks": []}
     import gc as _gc
-    print(f"\nK={args.k}, no residency changes at any point\n")
+    between = ("pipeline rebuilt between blocks" if args.rebuild_only
+               else f"round trip via K={args.transition_from} between blocks"
+               if args.transition_from is not None
+               else "no residency changes at any point")
+    print(f"\nK={args.k}, {between}\n")
     print(f"{'block':<8}{'median s':<12}{'min':<10}{'max':<10}{'spread'}")
     for b in range(args.blocks):
         if args.rebuild_only and b > 0:
             # Identical residency before and after. The only thing that
             # happens is that the pipeline object is discarded and built
-            # again, which is what every transition also does.
+            # again, which is what every residency change in
+            # scheduler/residency.py also does.
             pipe.remove()
             del pipe
             _gc.collect()
@@ -156,7 +166,7 @@ def main() -> None:
     low_group = [m for m in meds if m < mid]
     high_group = [m for m in meds if m >= mid]
 
-    print(f"\n=== Across {len(meds)} blocks, nothing changed between them ===")
+    print(f"\n=== Across {len(meds)} blocks ===")
     print(f"  fastest block median {lo:.3f}s")
     print(f"  slowest block median {hi:.3f}s")
     print(f"  spread {spread_pct:.2f}%")
@@ -167,16 +177,16 @@ def main() -> None:
 
     print()
     if spread_pct > 5 and len(low_group) >= 2 and len(high_group) >= 2:
-        print("  Two clusters with nothing varied between them. The machine holds")
-        print("  more than one speed, so effects attributed to transitions on this")
-        print("  machine were reading which state it was in.")
+        print("  Two clusters of block medians. If only the pause separated the blocks,")
+        print("  the machine can hold more than one speed, and effects attributed to")
+        print("  transitions on it may reflect which state it was in.")
     elif spread_pct > 5:
-        print("  Block medians vary by more than five percent with nothing varied,")
-        print("  so measurements here are unreliable at that scale whatever the")
+        print("  Block medians vary by more than five percent. If only the pause separated")
+        print("  the blocks, measurements here are unreliable at that scale whatever the")
         print("  shape of the variation.")
     else:
-        print("  One cluster. The machine holds a single speed, so variation in")
-        print("  other runs came from what was being changed, not from drift.")
+        print("  One cluster. The machine held a single speed during this run, with no")
+        print("  drift on this scale.")
     print(f"\nSaved -> {args.output}")
 
 

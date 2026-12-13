@@ -1,13 +1,16 @@
-"""Calibrated GPU contention generator: a synthetic GEMM workload whose intensity is set directly.
+"""GPU contention generator: a synthetic GEMM workload whose intensity is set directly.
 
 Contention intensity is defined DIRECTLY as duty cycle (busy_ms / (busy_ms +
 idle_ms)) of a saturating GEMM kernel, not measured via nvidia-smi or DCGM.
 
-Why: nvidia-smi's utilization.gpu is a coarse "any kernel active during the
-sample window" signal, so it cannot resolve fractional duty cycles.
-Fine-grained SM-occupancy counters (DCGM profiling) are commonly unavailable
-on shared cloud GPUs, a restriction on hardware performance-counter access
-for multi-tenant security. Neither path measures fractional utilization.
+Why: nvidia-smi's utilization.gpu counts a sample period as busy whenever any
+kernel runs, so it cannot show how much of the GPU a kernel occupies.
+Fine-grained SM-occupancy counters (DCGM profiling) need GPU
+performance-counter access, which NVIDIA drivers restrict to administrators by
+default as a defence against GPU side-channel attacks, and which inside a
+container must be enabled on the host or granted when the container is started
+(--cap-add=SYS_ADMIN), so a cloud GPU may not expose them.
+Neither path gives a usable fractional-utilization measurement here.
 
 Since a saturating GEMM kernel occupies ~100% of SM resources while running,
 a 70% duty cycle constructs about 70% GPU occupancy without needing to

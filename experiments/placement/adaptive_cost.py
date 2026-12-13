@@ -17,7 +17,8 @@ fifty percent swamps either cost. The regime where they matter is the opposite
 one: frequent modest adjustments, which is what a policy tracking a moving
 memory signal produces.
 
-Four arms cross the two fixes. Each alternates between two residency levels
+Four arms cross the two fixes; the shared arms pass the first pipeline's
+prefetch stream, staging buffers and events to every rebuilt pipeline. Each alternates between two residency levels
 for a fixed number of phases, rebuilding the pipeline on every change as the
 upstream design requires. Every transition, including the first load, is
 timed, and so is every call after one untimed settling call per phase. The

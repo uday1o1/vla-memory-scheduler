@@ -121,7 +121,7 @@ def arm_means(m: list) -> dict:
 
 
 def misses(r, d) -> int:
-    """Calls of run r that miss deadline d (a call that never ran misses)."""
+    """Calls of run r that miss deadline d (a recorded call whose inference failed counts as a miss)."""
     return sum(c["total_s"] is None or c["total_s"] > d for c in r["calls"])
 
 

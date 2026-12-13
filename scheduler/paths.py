@@ -1,6 +1,6 @@
 """Filesystem locations, resolved rather than hardcoded.
 
-Experiments run both on a development machine and on rented GPU instances
+Experiments run both on a development machine and on cloud GPU instances
 where the checkout lands in different places, so no absolute path is assumed.
 Set ALPAMAYO_HOME to point at the upstream oom-free-alpamayo clone if it is
 not a sibling of this repository.

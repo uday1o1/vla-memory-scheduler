@@ -53,7 +53,7 @@ def probe_a():
 
 
 def probe_b():
-    """Can the model load at K=33 when VRAM is already held by another process?"""
+    """Can the model load at K=33, or at a lower K, when VRAM is already held by another process?"""
     print("\n=== B. Can K=33 load under pre-existing memory pressure? ===")
     from alpamayo_memopt import load_config
     from alpamayo_memopt.models import TriHookPipeline, get_adapter

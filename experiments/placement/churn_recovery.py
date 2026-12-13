@@ -56,7 +56,7 @@ def main() -> None:
     p.add_argument("--tail", type=int, default=14,
                    help="inference calls recorded after each change")
     p.add_argument("--cycles", type=int, default=4,
-                   help="how many changes to average over")
+                   help="how many changes to take the per-position median over")
     p.add_argument("--output", type=Path, default=RESULTS / "churn_recovery.json")
     args = p.parse_args()
 

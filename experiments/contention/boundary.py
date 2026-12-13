@@ -4,8 +4,9 @@ experiments/contention/run.py measures compute contention with the
 continuous-K controller in scheduler/policy.py. A boundary claim should hold
 for the profile-switching policy as well, so this repeats it with switching.
 
-The expectation: compute contention does not change how
-much GPU memory is free, so the switching policy will select the same profile
+The expectation: compute contention barely changes how much GPU memory is free
+(the contending process holds little beyond its CUDA context and its 4096x4096
+matrices), so the switching policy will select the same profile
 as the static policy and behave identically. If that holds, it establishes the
 boundary cleanly, that residency selection is a memory-domain lever and has no
 purchase on compute interference. If switching somehow differs, the reasoning
@@ -54,8 +55,8 @@ def main():
     print(f"Deadline {deadline_s():.3f}s. Steady compute contention at "
           f"{args.duty_cycle:.0%} duty cycle, independent process (sharing through "
           f"CUDA MPS if its daemon was started).\n")
-    print("Expectation: compute contention leaves free memory")
-    print("unchanged, so switching should select the same profile as static and")
+    print("Expectation: compute contention barely changes free memory,")
+    print("so switching should select the same profile as static and")
     print("behave identically, establishing the boundary.\n")
 
     records = []
@@ -110,7 +111,7 @@ def main():
               f"mean={sum(wl)/len(wl) if wl else float('nan'):.2f}s")
         if sp == wp:
             print("\n  Same profile chosen. Residency selection has no purchase on")
-            print("  compute interference, because compute contention does not change")
+            print("  compute interference, because compute contention barely changes")
             print("  how much memory is free. The boundary holds.")
         else:
             print("\n  Profiles differ, which contradicts the stated expectation and")

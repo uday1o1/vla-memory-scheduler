@@ -6,17 +6,21 @@ on roughly one rebuild in four (14 of 50 rebuilds, not counting each run's
 first build, 22 to 31 percent per run, across data/rebuild_only_3090.json,
 buffer_placement2_3090.json, stream_identity_3090.json and
 iso_events_3090.json). A residency change is therefore not needed to cause it.
-Reconstruction is enough, and reconstruction does one thing that matters to
-the hot path: it allocates two staging buffers on the device, each sized for
-the largest streamed layer, through which every prefetched layer passes.
+Reconstruction is enough, and reconstruction creates three kinds of object
+the hot path uses: two staging buffers on the device, each sized for the
+largest streamed layer, through which every prefetched layer passes; a
+prefetch stream; and the events that order copies against compute.
 
-Those allocations are the obvious suspect, because their addresses are the
-only part of the rebuilt state that is not determined by the configuration. If
-some placements are slower to stream through than others, a rebuild is a draw
-from that distribution and the outcome persists because the buffers persist.
+None of their identities is determined by the configuration: the buffers'
+addresses come from the allocator and the stream from PyTorch's stream pool.
+If some are slower to stream through than others, a rebuild is a draw from
+that distribution and the outcome persists because the objects persist until
+the next rebuild.
 
-This records the address and alignment of both buffers on every rebuild
-alongside the latency that follows, so the two can be compared directly. A
+This records the address and alignment of both buffers, and the identity and
+priority of the prefetch stream, on every rebuild alongside the latency that
+follows, and --reuse carries one kind of object, or all of them, over from
+the previous pipeline, so each can be compared with the outcome directly. A
 correlation identifies the mechanism and points at a fix, since buffers can be
 allocated once and reused across residency changes rather than reallocated.
 No correlation rules the addresses out and leaves reconstruction doing
@@ -55,7 +59,8 @@ MB = 1024 * 1024
 
 
 def buffer_facts(pipe) -> list[dict]:
-    """Address, size and alignment of each staging buffer this pipeline holds."""
+    """Address, size and alignment of each staging buffer this pipeline holds,
+    with the prefetch stream of the hook that holds it."""
     facts = []
     seen = set()
     # TriHookPipeline holds three DoubleBufHook instances, named for the
@@ -104,9 +109,9 @@ def main() -> None:
                         "holds the cost")
     p.add_argument("--reuse-stream", action="store_true",
                    help="hand each rebuilt pipeline the previous one's staging "
-                        "buffers, events and prefetch stream, so reconstruction "
-                        "creates none of them. If the slowdown stops, those "
-                        "objects are what carries it.")
+                        "buffers, events and prefetch stream, so it runs on "
+                        "none of the ones its construction created. If the "
+                        "slowdown stops, those objects are what carries it.")
     p.add_argument("--output", type=Path, default=RESULTS / "buffer_placement.json")
     args = p.parse_args()
 
@@ -164,8 +169,10 @@ def main() -> None:
                 h = getattr(pipe, attr, None)
                 if h is None:
                     continue
-                # set_bufs leaves any argument it is not given alone, so each
-                # mode carries over exactly one kind of object.
+                # set_bufs leaves the events and stream alone when given None,
+                # and the buffers are passed back unchanged when not carried, so
+                # each single-object mode carries over exactly one kind of
+                # object and "all" carries every kind.
                 h.set_bufs(
                     saved["bufs"] if saved["bufs"] else list(h.gpu_bufs),
                     saved["events"],
@@ -233,8 +240,8 @@ def main() -> None:
             print("  The same stream identity appears in both groups, so which stream")
             print("  a rebuild gets does not decide the outcome.")
         elif len(fs | ss) == len(fast) + len(slow):
-            print("  Every rebuild received a distinct stream, so there is no pool")
-            print("  being cycled and identity carries no information here.")
+            print("  Every rebuild received a distinct stream, so no stream was drawn")
+            print("  twice in this run and identity carries no information here.")
         else:
             print("  Fast and slow rebuilds drew disjoint sets of streams, so which")
             print("  stream a rebuild receives is what separates them.")

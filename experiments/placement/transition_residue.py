@@ -1,8 +1,8 @@
 """Why is a residency level reached by transition slower than one started at?
 
 On one machine, inference at K=16 reached by a change from K=24 ran 12 to 14
-percent slower than in a process that started there in two of four cycles, and
-at the baseline in the other two; where present, the gap did not decay over 14
+percent slower than at K=16 before any change in the same process in two of
+four cycles, and at that baseline in the other two; where present, the gap did not decay over 14
 calls (data/churn_recovery_3090.json). This probe asks three
 questions about its cause, each a comparison against the same baseline:
 inference at the target level in a process that never changed residency.

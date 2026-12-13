@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 def run_metadata(args=None) -> dict:
-    """Hardware, software and invocation for the run now starting."""
+    """Hardware, software and invocation of the current run, captured when called."""
     meta = {
         "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "argv": sys.argv,

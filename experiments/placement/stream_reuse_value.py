@@ -12,7 +12,7 @@ What follows for a policy is a separate question, and the obvious way to ask
 it fails. Crossing the setting with something else and running each cell once
 cannot resolve an effect that fires on about a quarter of reconstructions: an
 arm's total turns on whether it happened to fire, which is enough to reverse
-two arms and did.
+two arms and did (data/adaptive_cost_3090.json).
 
 So this repeats whole trials instead. Each trial is a short run that switches
 residency a few times, exactly as a policy would, and the two settings are
@@ -124,8 +124,8 @@ def main() -> None:
                     h = getattr(pipe, attr, None)
                     carried[attr] = getattr(h, "prefetch_stream", None) if h else None
             run_once(pipe)  # settle
-            # Only the level both settings share is compared, so the mixture of
-            # levels within a trial cannot differ between settings by chance.
+            # Only calls at K_b are recorded, so every trial median is taken at
+            # one residency level.
             if k == args.k_b:
                 calls.extend(run_once(pipe) for _ in range(args.calls))
             else:

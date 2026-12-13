@@ -1,7 +1,7 @@
 """The demotion table from the committed eviction runs, without a GPU.
 
     python experiments/placement/eviction_analyze.py
-    python experiments/placement/eviction_analyze.py --suffix ""   # a fresh run's files
+    python experiments/placement/eviction_analyze.py --dir results --suffix ""   # a fresh run's files
 
 Reads the four runs of eviction.py, each mechanism in both orders, and prints
 the median seconds of every kind of change, the steady call time at each

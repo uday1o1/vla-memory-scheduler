@@ -190,9 +190,12 @@ def main():
               f"{u['mean'] / n['mean']:<10.2f}{u['moves']}/{n['moves']}")
 
     # ---- B. latency parity across clips ----
-    print(f"\n=== B. Steady-state latency parity across {len(CLIPS)} clips "
-          f"({args.latency_reps} reps) ===")
-    print(f"{'K':<6}{'clip':<10}{'upstream s':<14}{'nested s':<14}{'delta':<10}{'pct'}")
+    if args.skip_latency:
+        print("\n=== B. skipped (--skip-latency) ===")
+    else:
+        print(f"\n=== B. Steady-state latency parity across {len(CLIPS)} clips "
+              f"({args.latency_reps} reps) ===")
+        print(f"{'K':<6}{'clip':<10}{'upstream s':<14}{'nested s':<14}{'delta':<10}{'pct'}")
     for k in ([] if args.skip_latency else LATENCY_KS):
         for clip in CLIPS:
             inputs = prepare_inputs_for_clip(loaded, clip, device)

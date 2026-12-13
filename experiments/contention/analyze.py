@@ -1,10 +1,12 @@
 """Analysis of the compute-contention experiment (the negative boundary result).
 
 Tests whether residency adaptation changes deadline-miss rate under compute
-contention. The hypothesis under test is that it does not: contention adds a
-roughly constant time per call at every residency level (1.70, 2.23 and 2.12s
-at K=16, 24 and 33, difference of medians, data/compute_interaction_3090.json),
-so lowering K does not remove the added time and only adds streaming time.
+contention. The hypothesis under test is that it does not: contention adds
+time per call at every residency level (medians of 2.82, 3.43 and 3.77s at
+K=16, 24 and 33 on the second, fully contended call of each repetition,
+data/compute_interaction_3090.json), and every contended call at K=33 is
+faster than every contended call at K=16, so lowering K adds more streaming
+time than any contention time it removes.
 
     python experiments/contention/analyze.py   # data/compute_contention_3090.json
     python experiments/contention/analyze.py --input data/compute_boundary_results_3090.json
@@ -75,7 +77,7 @@ def main():
         diffs = [ai - bi for ai, bi in zip(a, b)]
         if all(d == 0 for d in diffs):
             print(f"{s:<14} n={len(b)}  all paired differences are exactly zero "
-                  f"-> no test possible; arms are identical")
+                  f"-> no test possible; miss rates are identical in every pair")
             continue
         try:
             stat, pval = wilcoxon(a, b)
@@ -84,7 +86,8 @@ def main():
         except Exception as e:
             print(f"{s:<14} n={len(b)}  test failed: {e}")
 
-    print("\nNote: with n=2 reps this is descriptive, not inferential. The repeated")
+    print(f"\nNote: n={len(data)} reps; with fewer than six pairs no p can fall below 0.05,")
+    print("so the test is then descriptive. The repeated")
     print("measurement of compute contention is data/compute_interaction_3090.json")
     print("(experiments/contention/interaction.py).")
 

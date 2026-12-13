@@ -24,8 +24,9 @@ this script shows is that the upstream rule violates it, and by how much.
 The ablation asks a separate question: is the benefit from nesting alone, or
 does our specific bisection order matter? Comparing against a deliberately
 poor nested order (sequential prefix) separates the two. Sequential is
-equally nested, so if nesting were the whole story it would perform
-identically; if spread also matters, it will show worse layer distribution.
+equally nested, so it makes the same number of moves and differs only in spread, which
+this script prints; experiments/placement/spread_latency.py measures whether
+spread affects latency.
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ def sequential_placement(k: int, total: int = TOTAL) -> list[int]:
 
 
 def verify_lower_bound(placement_fn, name: str, total: int = TOTAL) -> bool:
-    """Check the |K' - K| bound empirically over all K pairs."""
+    """Check the |K' - K| bound empirically over every pair of levels from K=1 to total-2."""
     optimal = True
     worst = (0, 0, 0, 0)
     for k1, k2 in combinations(range(1, total - 1), 2):
@@ -66,7 +67,7 @@ def verify_lower_bound(placement_fn, name: str, total: int = TOTAL) -> bool:
             if moves - bound > worst[3] - worst[2]:
                 worst = (k1, k2, bound, moves)
     if optimal:
-        print(f"  {name:<14} achieves the |dK| lower bound on every transition")
+        print(f"  {name:<14} achieves the |dK| lower bound on every transition between K=1 and {total - 2}")
     else:
         k1, k2, bound, moves = worst
         print(f"  {name:<14} EXCEEDS the bound; worst case K={k1}->{k2} "

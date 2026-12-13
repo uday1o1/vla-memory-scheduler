@@ -153,7 +153,7 @@ def main() -> None:
     sampler.start()
     time.sleep(2.0)
     idle = sampler.samples[-4:]
-    print(f"\nIdle before any work: sm={[s[1] for s in idle]} MHz, "
+    print(f"\nIdle before the measured blocks: sm={[s[1] for s in idle]} MHz, "
           f"power={[round(s[2]) for s in idle]} W")
 
     results = {"meta": run_metadata(args), "k": args.k, "blocks": {}}
@@ -209,10 +209,11 @@ def main() -> None:
     if lat_gap > 3 and clk_gap < -3:
         print("  The first block was slower and ran at lower clocks: consistent with ramp.")
     elif lat_gap > 3:
-        print("  The first block was slower but clocks were comparable, so ramp does")
-        print("  NOT explain it and the cause is elsewhere.")
+        print("  The first block was slower without clocks more than 3 percent lower, so")
+        print("  ramp does NOT explain it; if the SM clock gap above is nan, no samples")
+        print("  were read and ramp is untested.")
     else:
-        print("  No penalty on this run, so this machine does not exhibit the effect.")
+        print("  No first-block penalty above 3 percent on this run.")
     print(f"\nSaved -> {args.output}")
 
 

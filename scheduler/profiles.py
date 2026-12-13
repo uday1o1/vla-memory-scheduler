@@ -20,9 +20,11 @@ for two reasons:
 
 Profiles are spaced across the measured latency and footprint curves. The
 selection rule picks the fastest profile that fits a memory budget with
-margin. The launch-time experiments (experiments/switching,
-experiments/dynamic) give it free GPU memory, which torch.cuda.mem_get_info
-reports across processes and which needs no elevated privilege; the trace
+margin. The switching and dynamic experiments (experiments/switching,
+experiments/dynamic) give it free GPU memory, read at launch and, in the
+dynamic experiment's adaptive arm, again before every call, which
+torch.cuda.mem_get_info reports across processes and which needs no elevated
+privilege; the trace
 experiment gives it the memory the tenant leaves (scheduler/trace.py).
 """
 from __future__ import annotations
@@ -38,7 +40,7 @@ class Profile:
     name: str
     k: int
     latency_s: float       # measured, no contention
-    footprint_gb: float    # measured, peak during real inference
+    footprint_gb: float    # measured, GPU memory in use after a real inference call
 
     def __str__(self) -> str:
         return f"{self.name}(K={self.k}, {self.latency_s:.2f}s, {self.footprint_gb:.2f}GB)"
@@ -95,8 +97,8 @@ def deadline_s(profiles: tuple[Profile, ...] = PROFILES) -> float:
 
 
 def free_gb(device_idx: int = 0) -> float:
-    """Free GPU memory in GB. Imported lazily so the selection logic above
-    stays unit-testable on a machine without CUDA."""
+    """Free GPU memory in GB. Imported lazily so the selection logic in this
+    module stays unit-testable on a machine without CUDA."""
     import torch
     free, _ = torch.cuda.mem_get_info(device_idx)
     return free / (1024 ** 3)

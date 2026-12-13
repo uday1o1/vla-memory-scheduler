@@ -1,12 +1,16 @@
 """Does compute contention slow every residency level alike, or does it hurt
-the streaming-heavy low levels more than the residency-heavy high ones?
+some levels more than others, by enough to change which one is fastest?
 
-If contention hurt low K more, a policy could protect latency by raising K
-under contention; if it hurt high K more, by lowering it; if alike, residency
-has no lever against compute contention. A second process runs a saturating
-GEMM at a fixed duty cycle (scheduler/contention.py). Each repetition times
+Lowering K under contention helps only if it removes more contention time
+than the streaming time it adds; otherwise residency has no lever against
+compute contention, and the fastest level stays fastest. A second process runs
+a saturating GEMM at a fixed duty cycle (scheduler/contention.py). Each repetition times
 calls with and without it, alternating which comes first so that neither
-condition always follows the other, and every call is kept.
+condition always follows the other, and every call is kept. The load process
+starts one second before the first contended call; in
+data/compute_interaction_3090.json that call ran faster than the second in
+every repetition, a gap absent without the load, so the analysis
+(paper/make_numbers.py) takes the second call as the contended measurement.
 
 Run the two processes under CUDA MPS, so that their kernels share the GPU
 concurrently rather than by time-slicing. Start it first (as root:
@@ -97,7 +101,7 @@ def main():
         stop = mp.Event()
         proc = mp.Process(target=dummy_compute_load, args=(stop, 0, args.duty_cycle))
         proc.start()
-        time.sleep(1.0)  # let the load reach its duty cycle
+        time.sleep(1.0)  # a head start only: the first timed call is partly contended
         try:
             return fn()
         finally:

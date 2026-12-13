@@ -92,7 +92,8 @@ def main():
     run_call(pipe)
     print(f"  K=33 baseline call: {time.perf_counter()-t0:.3f}s  OK")
 
-    # Exercise the real transition path in BOTH directions, with a real call after each.
+    # Exercise a transition in BOTH directions, moving layers both ways and rebuilding
+    # the pipeline as scheduler/residency.py does in copy mode, with a real call after each.
     all_ok = True
     for target_k in (24, 16, 24, 33):
         target = set(interleaved_placement(target_k, n_vlm))

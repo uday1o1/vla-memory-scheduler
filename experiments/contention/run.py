@@ -1,9 +1,10 @@
 """Experiment runner: reps (default 6) x 3 scenarios x 2 methods x N calls.
 
 Contention sensing: hardware profiling counters (DCGM) are not used, since
-they are commonly unavailable on shared cloud GPUs (scheduler/contention.py),
-and nvidia-smi's utilization.gpu is too coarse (see
-novelty-feasibility-audit.md), so the
+NVIDIA drivers restrict them to administrators by default, and nvidia-smi's
+utilization.gpu counts a sample period as busy whenever any kernel runs, so it
+cannot show how much of the GPU a kernel occupies (both in
+scheduler/contention.py), so the
 adaptive policy senses contention from its OWN recent latency drift - a rolling
 window of observed call latencies compared against the no-contention
 calibration for the current K. The signal needs no privileged access to

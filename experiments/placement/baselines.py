@@ -9,8 +9,8 @@ since that run is what the streaming pipeline must cover.
 This asks whether a simpler construction matches it. If one does, the
 contribution is nestedness plus any reasonable order, not this rule.
 
-Candidates are compared on the spread they produce at every residency level,
-under the same constraints the real rule obeys: layer 0 is always resident and
+Candidates are compared on the spread they produce at every residency level
+from K=2 to 33, under the same constraints the real rule obeys: layer 0 is always resident and
 the final layer never is.
 """
 from __future__ import annotations
@@ -163,7 +163,7 @@ def main() -> None:
         gs = [max_gap(sorted(orders[name][:k]), TOTAL) for k in (16, 24, 33)]
         print(f"  {name:<14}{gs[0]:<8}{gs[1]:<8}{gs[2]:<8}{sum(gs)}")
 
-    print("\n=== Summary over all residency levels ===")
+    print(f"\n=== Summary over residency levels K=2 to {TOTAL - 3} ===")
     print(f"  {'rule':<14}{'mean spread':<14}{'worst spread'}")
     ranked = sorted(RULES, key=lambda n: (totals[n], worst[n]))
     for name in ranked:

@@ -1,8 +1,9 @@
 """Does mid-run shedding actually rescue a call when pressure arrives late?
 
 experiments/probes/memory_pressure.py (question B) tests whether a low K can
-LOAD under pre-existing pressure. The experimental path here is different: already running at K=33, pressure
-arrives, and the policy must shed in time to complete the next call.
+LOAD under pre-existing pressure. The experimental path here is different:
+already running at K=33, pressure arrives; one call is tried at K=33, then the
+process sheds to K=20 and calls again.
 PyTorch's caching allocator could behave differently in that order.
 """
 from __future__ import annotations
@@ -95,6 +96,8 @@ def main():
         t_shed = time.perf_counter()
         for i in resident - target:
             loaded.vlm_layers[i].to("cpu")
+        for i in target - resident:  # the evenly spaced K=20 holds a layer K=33 does not
+            loaded.vlm_layers[i].to(device)
         torch.cuda.empty_cache()
         torch.cuda.synchronize()
         shed_s = time.perf_counter() - t_shed
