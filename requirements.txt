@@ -11,9 +11,12 @@
 # are editable installs of git clones, and alpamayo_r1 pins torch to 2.8.0
 # itself, so torch is deliberately not pinned here.
 
-# The versions the committed numbers and figures were produced with. scipy
-# must be 1.15 or later: older versions switch to a normal approximation when
-# paired differences have ties or zeros, which changes several p-values.
+# Needs Python 3.12 or later (numpy 2.5.5 and scipy 1.18.1 require it).
+# Versions that reproduce the committed numbers and figures exactly
+# (paper/numbers.tex and figures/ regenerate byte for byte). scipy must be
+# 1.15 or later: older versions switch to a normal approximation when paired
+# differences include zeros, and treat tied differences with the exact table
+# for untied ranks, which changes several p-values.
 # Other matplotlib versions draw the same data with slightly different layout.
 scipy==1.18.1
 matplotlib==3.11.2

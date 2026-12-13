@@ -65,7 +65,8 @@ def timeline(runs, phase_calls, rep, ax_top, ax_bot, upto=None):
     d = any_run["deadline_s"]
     ax_bot.axhline(d, color="#222", ls="--", lw=1)
     ax_bot.text(len(any_run["demands"]) - 0.5, d, f"deadline {d:.2f} s ", va="bottom",
-                ha="right", fontsize=7)
+                ha="right", fontsize=7, zorder=5,
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.5))
     ax_bot.set_xlabel("call")
     ax_bot.set_ylabel("latency including\nresidency change (s)")
     ax_bot.set_xlim(-0.5, len(any_run["demands"]) - 0.5)

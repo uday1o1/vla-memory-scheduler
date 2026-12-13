@@ -166,8 +166,7 @@ def main() -> None:
     print()
     if rb["slow_trials"] > ru["slow_trials"]:
         print(f"  Sharing the stream reduced the slow trials in this run, {rb['slow_trials']} of "
-              f"{args.trials} down to {ru['slow_trials']}. A policy that switches pays "
-              f"the penalty at the rate on the left and need not.")
+              f"{args.trials} down to {ru['slow_trials']}.")
     elif rb["slow_trials"] == ru["slow_trials"] == 0:
         print("  Neither setting produced a slow trial, so this run says nothing "
               "about the remedy. The hazard is intermittent and may not have fired.")

@@ -735,6 +735,14 @@ L 466.6375 62.151341
 " style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_17">
+    <g id="patch_12">
+     <path d="M 405.669687 120.433141 
+L 467.1275 120.433141 
+L 467.1275 112.452594 
+L 405.669687 112.452594 
+z
+" style="fill: #ffffff"/>
+    </g>
     <text style="font-size: 7px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="466.6375" y="118.261501" transform="rotate(-0 466.6375 118.261501)">deadline 13.80 s </text>
    </g>
   </g>
