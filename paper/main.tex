@@ -46,8 +46,7 @@ streaming layers from host memory, keeping a fixed number resident,
 chosen once offline. We ask whether switching at runtime among three
 pre-profiled residency configurations (profiles) serves both the model and a
 co-located tenant whose memory demand changes better than a static choice, and whether
-the cost of changing residency causes deadline misses that a static choice
-avoids. In \TraceRuns{} runs on an RTX~3090, every static choice fails one
+residency changes cause deadline misses that a static choice avoids. In \TraceRuns{} runs on an RTX~3090, every static choice fails one
 party: the offline choice refuses the tenant on \StaticFastRefused{} of calls
 and the smallest profile misses \StaticCompactMiss{} of deadlines. When demand
 changes every two calls, switching built from the upstream system's
@@ -61,8 +60,8 @@ nested placement, which provably moves the fewest layers, does not detectably
 reduce them. Switching never refuses the tenant; with both corrections, at the preset
 deadline, it is not detectably different from startup selection on calls with
 both served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
-With nested placement, a deadline-aware policy that changes less often lowers
-copy-back misses at a latency cost. Lowering residency did not offset the compute contention
+Under copy back with nested placement, a deadline-aware policy that changes
+less often lowers misses at a latency cost. Lowering residency did not offset the compute contention
 tested.
 \end{abstract}
 
@@ -690,12 +689,14 @@ preset deadline, against static fast and static compact it does: switching with 
 both parties on more calls than either at both churn rates (secondary,
 $p = \FixedBothP$ each), where static fast refuses the tenant whenever it asks
 for memory and static compact misses most deadlines. Against choosing once at
-startup it does not detectably do so at the preset deadline. At the faster churn rate, switching
-built from the upstream mechanisms serves both parties on fewer calls, because
+startup it does not detectably do so at the preset deadline. At the preset deadline and the faster
+churn rate, switching built from the upstream mechanisms serves both parties on
+fewer calls (Holm-adjusted $p = \PrimUpBothPadj$), because
 copying layers back to host memory makes about one call in
 \UpTransMissOneIn{} miss: the cost of changing does cause misses. Keeping a pinned host copy removes nearly
 all of those misses; switching, which never refuses the tenant, then trades
-refusals for misses against startup selection, and, among the deadlines
+refusals for misses against startup selection (secondary, $p = \MinP$ each),
+and, among the deadlines
 rescored (1.00 to 1.50 times the mid profile's latency), serves both on more
 calls only with more slack (exploratory). Which layers move matters much less: a nested order
 moves the fewest layers but does not detectably change how many misses a
