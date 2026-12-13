@@ -588,10 +588,11 @@ deadline-aware one, which reads the deadline, against deadlines from 1.00 to
 1.50 times the mid profile's latency in steps of 0.005
 (Fig.~\ref{fig:sensitivity}) shows that
 switching with both corrections and startup selection do not differ detectably
-on calls with both served up to 1.30 times ($p \ge \SensNullMinP$, or
-identical, at both churn rates; at most \SensNullMaxPairs{} of 8 pairs differ). From 1.40 times switching serves both on more calls
-($p = \SensFourtyP$ at 1.40 times), where static compact also catches up by
-1.50 times. Switching with the upstream mechanisms serves both on fewer calls
+on calls with both served below \BothWinTwoFrom{} times at 2 calls per phase
+and \BothWinSixFrom{} at 6 ($p \ge \SensNullMinP$, or identical; at most
+\SensNullMaxPairs{} of 8 pairs differ). From there to 1.50 times switching
+serves both on more calls (largest $p = \BothWinPMax$), and static compact
+catches up by 1.50 times. Switching with the upstream mechanisms serves both on fewer calls
 than startup selection only near the preset deadline ($p < 0.05$ from
 \UpLoseTwoLo{} to \UpLoseTwoHi{} times at 2 calls per phase and from
 \UpLoseSixLo{} to \UpLoseSixHi{} at 6, a range that leaves out the preset 1.15)

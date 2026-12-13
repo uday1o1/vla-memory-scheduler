@@ -549,24 +549,26 @@ FINE = [round(1.0 + i * 0.005, 3) for i in range(101)]
 def sensitivity(out):
     """Rescoring at other deadlines (exploratory)."""
     mid = RUNS[0]["deadline_s"] / 1.15
-    nulls, nulls_pairs, at140 = [], [], set()
-    for L in (2, 6):
+    # Switching with both corrections against startup selection, at each churn
+    # rate: more calls with both served at every grid point from an onset up to
+    # 1.50, never fewer, and no detectable difference below the onset.
+    nulls, nulls_pairs, win_p = [], [], []
+    for L, name in ((2, "Two"), (6, "Six")):
+        cb = {m: trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
+                              rt("nested", "clean", L), STARTUP) for m in FINE}
+        sig = [m for m, c in cb.items() if c["p"] is not None and c["p"] < ALPHA]
+        onset = min(sig)
+        assert sig == [m for m in FINE if m >= onset]
+        assert all(cb[m]["mean_x"] > cb[m]["mean_y"] for m in sig)
+        put(out, f"BothWin{name}From", f"{round(onset, 3):g}")
+        win_p += [cb[m]["p"] for m in sig]
         for m in FINE:
-            c = trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
-                             rt("nested", "clean", L), STARTUP)
-            if m <= 1.30:
-                assert c["identical"] or c["p"] >= ALPHA, (L, m)
-                if not c["identical"]:
-                    nulls.append(c["p"])
-                    nulls_pairs.append(sum(d != 0 for d in c["diffs"]))
-            if m >= 1.40:
-                assert c["p"] < ALPHA and c["mean_x"] > c["mean_y"], (L, m)
-            if m == 1.40:
-                at140.add(pval(c["p"]))
+            if m < onset and not cb[m]["identical"]:
+                nulls.append(cb[m]["p"])
+                nulls_pairs.append(sum(d != 0 for d in cb[m]["diffs"]))
     put(out, "SensNullMinP", lo(min(nulls), 4))
     put(out, "SensNullMaxPairs", max(nulls_pairs))
-    assert len(at140) == 1
-    put(out, "SensFourtyP", at140.pop())
+    put(out, "BothWinPMax", pval(max(win_p)))
     # static compact catches up by 1.50 times
     cs = statistics.mean(trace.served(r, mid * 1.50) for r in RUNS if trace.arm_name(r) == COMPACT)
     bs = statistics.mean(trace.served(r, mid * 1.50) for r in RUNS
