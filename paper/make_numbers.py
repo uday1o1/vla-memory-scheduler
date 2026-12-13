@@ -629,10 +629,17 @@ def sensitivity(out):
 def placement_trace(out):
     """Steady latency at equal K in the trace: the price of nesting."""
     pn = trace.price_of_nesting(RUNS)
-    assert sorted(pn) == [16, 24, 33]
-    assert all(v["p"] >= ALPHA for v in pn.values())
-    put(out, "NestPriceMaxPct", f(max(abs(v["pct"]) for v in pn.values())))
-    put(out, "NestPriceMinP", lo(min(v["p"] for v in pn.values()), 3))
+    assert sorted(pn) == [16, 24, 33] and all(v["n"] == 8 for v in pn.values())
+    # detectable only at K=24, where nested placement is slower in all 8 repetitions
+    assert [k for k, v in pn.items() if v["p"] < ALPHA] == [24]
+    assert all(d > 0 for d in pn[24]["diffs"])
+    put(out, "NestPriceSlowPct", f(pn[24]["pct"]))
+    put(out, "NestPriceSlowP", pval(pn[24]["p"]))
+    # K=16 and 33: no detectable difference, stated with the largest difference
+    put(out, "NestPriceMinP", lo(min(pn[k]["p"] for k in (16, 33))))
+    put(out, "NestPriceMaxPct", f(max(abs(pn[k]["pct"]) for k in (16, 33))))
+    # at equal K the placements differ by at most this much in mean steady latency
+    put(out, "NestPriceBound", hi(max(abs(v["pct"]) for v in pn.values())))
     excess = trace.stretch_excess(RUNS)
     assert max(excess) < 0.09
     put(out, "StretchMaxPct", "9")

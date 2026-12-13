@@ -143,13 +143,14 @@ def price_of_nesting(runs) -> dict:
     """Steady inference at equal K, nested against upstream placement.
 
     A nested order fixes one priority order for every K, so at a given K it
-    may place layers worse than a rule free to choose per K. Runtime arms
-    only, calls straight after a change excluded; per repetition the median,
-    then paired by repetition."""
+    may place layers worse than a rule free to choose per K. Runtime-switching
+    and deadline-aware arms (the arms that run both placements), calls straight
+    after a change excluded; per repetition the median, then paired by
+    repetition."""
     steady = defaultdict(lambda: defaultdict(list))  # (placement, k) -> rep -> times
     for r in runs:
         pol, pl, de, L = arm_name(r)
-        if pol != "runtime":
+        if pol not in ("runtime", "deadline"):
             continue
         for c in r["calls"]:
             if c["inference_s"] is not None and not c["switched_from"]:
@@ -164,6 +165,7 @@ def price_of_nesting(runs) -> dict:
         y = [statistics.median(u[i]) for i in reps]
         out[k] = {"n": len(reps), "nested": statistics.mean(x), "upstream": statistics.mean(y),
                   "pct": 100 * (statistics.mean(x) - statistics.mean(y)) / statistics.mean(y),
+                  "diffs": [a - b for a, b in zip(x, y)],
                   "p": wilcoxon(x, y).pvalue if any(a != b for a, b in zip(x, y)) else 1.0}
     return out
 

@@ -66,6 +66,7 @@ def speedup_panel(ax) -> None:
         ax.plot(x, [statistics.mean(c) for c in zip(*procs)], color=color, lw=1.3,
                 label=f"RTX 3090, {len(procs)} processes, {label}", zorder=3)
     ax.set_yscale("log")
+    ax.set_ylim(1, 60)  # room above the data for the legend
     ax.set_yticks([1, 2, 5, 10, 20])
     ax.set_yticklabels(["1", "2", "5", "10", "20"])
     ax.set_xticks(list(x))

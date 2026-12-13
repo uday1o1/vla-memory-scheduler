@@ -290,8 +290,8 @@ with their paired distribution or their largest difference.
 The \emph{primary family} is the five comparisons that answer Q1 and Q2 at the
 faster churn rate, one per claim (Table~\ref{tab:primary}). It was named when
 this paper was written, after the data were in. Holm's correction
-\cite{holm1979} is applied within it. Every other test is secondary and
-reported uncorrected. A difference between trace arms is stated in words only
+\cite{holm1979} is applied within it. Every other test is secondary
+(exploratory where the deadline is rescored) and reported uncorrected. A difference between trace arms is stated in words only
 when its $p$ (Holm-adjusted for the primary family) is below 0.05.
 
 \begin{table}[t]
@@ -332,7 +332,7 @@ is a controller built from oom-free-alpamayo's own placement and demotion.
 upstream placement with a host copy, the arrangement Oneiros relies on
 \cite{li2025oneiros}.
 Every fixed-profile arm uses nested placement; at equal $K$ the two placements
-show no detectable difference in steady latency
+differ in mean steady latency by at most \NestPriceBound{} percent
 (Section~\ref{sec:cost}).
 
 \subsection{The residency trade-off}
@@ -407,10 +407,13 @@ nominal step 12. Single sessions on the second RTX~3090 host, an RTX~4090
 (\FourNinetyOneUp{} and \FourNinetyOneNest{} times, one per order) and an
 RTX~5070~Ti (\FiftySeventyOne{} times, one order) agree in direction
 (Fig.~\ref{fig:cost}a). Outputs are bit-identical across placements in all
-\CorrectPairs{} clip and residency pairs tested on an RTX~3090. In the trace,
-steady inference at equal $K$ shows no detectable difference between
-placements ($p \ge \NestPriceMinP$); the largest difference is
-\NestPriceMaxPct{} percent.
+\CorrectPairs{} clip and residency pairs tested on an RTX~3090. In the trace's
+runtime-switching and deadline-aware arms, the arms that run both placements,
+nested placement makes steady inference slower at $K=24$, by
+\NestPriceSlowPct{} percent of mean latency and in all 8 repetitions
+($p = \NestPriceSlowP$, secondary). At $K=16$ and $33$ the difference is not
+detectable ($p \ge \NestPriceMinP$); the largest is \NestPriceMaxPct{}
+percent.
 
 \begin{table}[t]
 \caption{Placement on the benchmark's six adaptation paths: layers moved over
@@ -501,7 +504,8 @@ calls per phase the difference is not detectable (\UpBothSix{} against
 \StartupBoth{}, $p = \UpBothSixP$, secondary; \UpBothSixFavour{} of 8 pairs
 favour startup selection).
 
-\textbf{The cost lies in copy-back demotion} (Table~\ref{tab:ablation}).
+\textbf{At the preset deadline, the cost lies in copy-back demotion}
+(Table~\ref{tab:ablation}).
 Starting from the upstream mechanisms and changing only demotion cuts
 change-caused misses at 2 calls per phase from \UpTransMissTwo{} to
 \EvenCleanTransMissTwo{} per run, in all 8 pairs. With nested placement the
@@ -540,7 +544,8 @@ placement & demotion & change-caused & change time & median tenant \\
 \end{tabular}
 \end{table}
 
-\textbf{With both corrections, switching trades refusals for misses.} Runtime
+\textbf{At the preset deadline, switching with both corrections trades refusals
+for misses.} Runtime
 switching with nested placement and a host copy never refuses the tenant
 (against \StartupRefused{} of calls for startup selection) and has lower mean
 latency, because it runs the fast profile when the tenant is idle, but it
@@ -711,8 +716,9 @@ misses a change causes
 (Holm-adjusted $p = \PrimPlacementPadj$ at the faster churn rate under copy
 back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results therefore recommend, in order: keep the host
 copy where host memory can hold it pinned; without one, at the preset
-deadline, prefer a configuration that need not change; and use a nested order, which showed no
-detectable steady-state cost.
+deadline, prefer a configuration that need not change; and use a nested order, which moves the fewest
+layers and changed mean steady latency at equal $K$ by at most
+\NestPriceBound{} percent.
 
 Three steps follow from these results. First, select on measured free memory
 under a changing tenant, without the orchestrator's knowledge of demand;
