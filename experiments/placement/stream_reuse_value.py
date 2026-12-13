@@ -165,7 +165,7 @@ def main() -> None:
     ru = results["settings"]["reuse_stream"]
     print()
     if rb["slow_trials"] > ru["slow_trials"]:
-        print(f"  Sharing the stream removed the slow trials, {rb['slow_trials']} of "
+        print(f"  Sharing the stream reduced the slow trials in this run, {rb['slow_trials']} of "
               f"{args.trials} down to {ru['slow_trials']}. A policy that switches pays "
               f"the penalty at the rate on the left and need not.")
     elif rb["slow_trials"] == ru["slow_trials"] == 0:

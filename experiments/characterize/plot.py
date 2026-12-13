@@ -3,7 +3,7 @@
     python experiments/characterize/plot.py   # figures/residency_tradeoff.{pdf,svg}
 
 Latency is the mean of five calls at each level (data/calibration_3090.json)
-and memory the model process's GPU memory after a real call
+and memory the GPU memory in use after a real call (total minus free)
 (data/vram_per_k_3090.json), both on the trace host. The three profiles and
 the deadline (data/profiles_3090.json; mid profile latency times 1.15) are
 marked.
@@ -23,7 +23,9 @@ DATA, OUT = REPO / "data", REPO / "figures"
 LAT, MEM = "#0072B2", "#D55E00"  # Okabe-Ito blue and vermillion
 
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "legend.fontsize": 7,
-                     "svg.fonttype": "none", "pdf.fonttype": 42})
+                     "svg.fonttype": "none", "pdf.fonttype": 42,
+                     "svg.hashsalt": "vla"})  # stable ids, so reruns are byte-identical
+NO_DATE = {"pdf": {"CreationDate": None}, "svg": {"Date": None}}
 
 
 def main() -> None:
@@ -46,8 +48,8 @@ def main() -> None:
 
     ax2 = ax.twinx()
     ax2.plot(mk, [vram[str(k)]["process_used_gb"] for k in mk], "-s", color=MEM, ms=3,
-             lw=1.3, label="GPU memory of the model")
-    ax2.set_ylabel("GPU memory (GB)", color=MEM)
+             lw=1.3, label="GPU memory in use")
+    ax2.set_ylabel("GPU memory in use (GB)", color=MEM)
     ax2.tick_params(axis="y", colors=MEM)
     ax2.set_ylim(0, 20)
 
@@ -62,7 +64,7 @@ def main() -> None:
     fig.tight_layout(pad=0.3)
     OUT.mkdir(exist_ok=True)
     for ext in ("pdf", "svg"):
-        fig.savefig(OUT / f"residency_tradeoff.{ext}")
+        fig.savefig(OUT / f"residency_tradeoff.{ext}", metadata=NO_DATE[ext])
     print(f"Saved {OUT / 'residency_tradeoff.pdf'} and .svg")
 
 

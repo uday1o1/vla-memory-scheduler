@@ -12,8 +12,8 @@ that explanation.
 This samples the SM clock and power draw in a background thread while running
 the same two-arm comparison, so the clocks during each measurement block can
 be read off directly. If the first block runs at a markedly lower clock than
-the second, the explanation holds. If the clocks are the same, it does not and
-the penalty has another cause.
+the second, the result is consistent with ramp. If the clocks are the same,
+ramp does not explain it and the penalty has another cause.
 
 Run on the machine that exhibits the penalty. --preheat performs residency
 changes before the comparison; a run without it is the control.
@@ -210,8 +210,8 @@ def main() -> None:
         print("  The first block was slower and ran at lower clocks: consistent with ramp.")
     elif lat_gap > 3:
         print("  The first block was slower without clocks more than 3 percent lower, so")
-        print("  ramp does NOT explain it; if the SM clock gap above is nan, no samples")
-        print("  were read and ramp is untested.")
+        print("  ramp does NOT explain it, unless the SM clock gap above is nan: then no")
+        print("  samples were read and ramp is untested.")
     else:
         print("  No first-block penalty above 3 percent on this run.")
     print(f"\nSaved -> {args.output}")

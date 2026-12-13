@@ -8,7 +8,8 @@
 #   2. Plain pip fails on flash-attn, which imports torch during its own build,
 #      so flash-attn must be built without isolation: uv with
 #      --no-build-isolation-package flash-attn, or pip with --no-build-isolation
-#      once torch, hatchling, packaging and wheel are installed.
+#      once torch, hatchling, setuptools, packaging and wheel are installed
+#      (the script installs them first on that route).
 #   3. accelerate is required but listed nowhere.
 #
 # The environment needs Python 3.12: alpamayo_r1 declares requires-python
@@ -101,11 +102,13 @@ echo "  oom-free-alpamayo $(git -C oom-free-alpamayo rev-parse --short HEAD), al
 echo "=== Python packages ==="
 # flash-attn imports torch during its own build, so it must not be built in
 # isolation. uv exempts only flash-attn; without uv, pip disables isolation for
-# every package, which needs torch, hatchling, packaging and wheel already installed.
+# every package, which needs torch, hatchling, setuptools, packaging and wheel
+# installed first.
 cd "$WORKDIR/alpamayo"
 if [ "$PIP" = "uv pip" ]; then
     uv pip install -q -e . --no-build-isolation-package flash-attn
 else
+    pip install -q torch==2.8.0 hatchling setuptools packaging wheel psutil
     pip install -q -e . --no-build-isolation
 fi
 cd "$WORKDIR/oom-free-alpamayo"

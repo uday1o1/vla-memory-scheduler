@@ -3,7 +3,7 @@
     python experiments/placement/plot.py   # figures/change_cost.{pdf,svg}
 
 (a) Transition time with evenly spaced placement over that with nested
-placement, by the step size of the benchmark's adaptation path, from the runs
+placement, by the nominal step of the benchmark's adaptation path, from the runs
 at --max-k 14, which follow the same paths on every machine. The six fresh
 processes in data/transition_sessions_3090/ are drawn per process with the
 mean of each measurement order; single sessions from other machines are
@@ -42,7 +42,9 @@ SINGLE = [
 ]
 
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "legend.fontsize": 6.5,
-                     "svg.fonttype": "none", "pdf.fonttype": 42})
+                     "svg.fonttype": "none", "pdf.fonttype": 42,
+                     "svg.hashsalt": "vla"})  # stable ids, so reruns are byte-identical
+NO_DATE = {"pdf": {"CreationDate": None}, "svg": {"Date": None}}
 
 
 def speedup_panel(ax) -> None:
@@ -68,7 +70,7 @@ def speedup_panel(ax) -> None:
     ax.set_yticklabels(["1", "2", "5", "10", "20"])
     ax.set_xticks(list(x))
     ax.set_xticklabels(steps)
-    ax.set_xlabel("path step size (levels)")
+    ax.set_xlabel("nominal path step (levels)")
     ax.set_ylabel("transition time,\nevenly spaced / nested")
     ax.set_title("(a) placement", loc="left")
     ax.legend(frameon=False, loc="upper right")
@@ -104,7 +106,7 @@ def main() -> None:
     fig.tight_layout(pad=0.3, w_pad=1.5)
     OUT.mkdir(exist_ok=True)
     for ext in ("pdf", "svg"):
-        fig.savefig(OUT / f"change_cost.{ext}")
+        fig.savefig(OUT / f"change_cost.{ext}", metadata=NO_DATE[ext])
     print(f"Saved {OUT / 'change_cost.pdf'} and .svg")
 
 

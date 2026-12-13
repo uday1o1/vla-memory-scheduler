@@ -142,9 +142,10 @@ def demo():
     # the effective deadline (~6.19s) below every K's clean latency, so
     # min_k_for_deadline falls back to max_k and the deadline-miss override
     # fires: the policy detects the miss even though residency cannot fix it.
-    # Compute contention adds time at every K, and every contended call at K=33
-    # beats every one at K=16 (experiments/contention/interaction.py), so no
-    # residency level escapes it.
+    # Compute contention adds time at each K measured (16, 24 and 33), and every
+    # contended call at K=33 beats every one at K=16
+    # (experiments/contention/interaction.py), so no measured residency level
+    # escapes it.
     real_observed_latency = 9.155
     k = decide_residency(state, deadline_s=deadline, gpu_util=0.8,
                           observed_recent_latency=real_observed_latency)

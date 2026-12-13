@@ -22,8 +22,7 @@ cost nothing however far it moves. Arriving at one target from several
 starting levels varies the number of new pins while holding the target, the
 clip and the measurement fixed.
 
-A flat result refutes the pinning account and returns the cause to shedding
-itself.
+A flat result argues against the pinning account.
 """
 from __future__ import annotations
 
@@ -184,11 +183,11 @@ def main() -> None:
         lo = min(pts, key=lambda x: x[0]); hi = max(pts, key=lambda x: x[0])
         print(f"\n  {lo[0]} pins costs {lo[1]:+.2f}% and {hi[0]} pins costs {hi[1]:+.2f}%.")
         if hi[1] > lo[1] + 1:
-            print("  The cost grows with fresh pinned allocations, so pinning is the")
-            print("  mechanism and shedding is only the thing that forces it.")
+            print("  The cost grows with fresh pinned allocations in this run, which")
+            print("  points to pinning rather than shedding as such.")
         else:
-            print("  The cost does not grow with fresh pinned allocations, so pinning")
-            print("  is not the mechanism and the cause lies elsewhere.")
+            print("  The cost does not grow with fresh pinned allocations in this run,")
+            print("  which argues against pinning as the mechanism.")
     print(f"\nSaved -> {args.output}")
 
 

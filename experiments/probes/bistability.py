@@ -17,9 +17,9 @@ By default this changes nothing and measures repeatedly. One residency level,
 one clip, no transitions, no placement changes: blocks of calls separated by
 short pauses, each block summarized on its own. --rebuild-only adds a pipeline
 rebuild between blocks and --transition-from a round trip through another
-level. A machine with one speed produces
-one cluster. A machine with two produces two, and effects attributed to
-transitions are then artifacts of sampling whichever state was current.
+level. A machine with one speed produces one cluster. A machine with two
+produces two, and effects attributed to transitions may then reflect whichever
+state was current.
 """
 from __future__ import annotations
 
@@ -135,8 +135,8 @@ def main() -> None:
                 run_once()
         elif args.transition_from is not None and b > 0:
             # One identical transition before each block. Everything else is
-            # held fixed, so differences between blocks belong to the
-            # transition and to nothing else.
+            # held fixed, so differences beyond those seen without transitions
+            # belong to the transition.
             for i in nested_placement(args.transition_from, n_vlm):
                 loaded.vlm_layers[i].to(device)
             for i in set(resident) - set(nested_placement(args.transition_from, n_vlm)):
@@ -185,8 +185,8 @@ def main() -> None:
         print("  the blocks, measurements here are unreliable at that scale whatever the")
         print("  shape of the variation.")
     else:
-        print("  One cluster. The machine held a single speed during this run, with no")
-        print("  drift on this scale.")
+        print("  One cluster. The machine held a single speed during this run: block")
+        print("  medians stayed within five percent of each other.")
     print(f"\nSaved -> {args.output}")
 
 

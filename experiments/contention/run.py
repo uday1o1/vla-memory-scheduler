@@ -2,8 +2,9 @@
 
 Contention sensing: hardware profiling counters (DCGM) are not used, since
 NVIDIA drivers restrict them to administrators by default, and nvidia-smi's
-utilization.gpu counts a sample period as busy whenever any kernel runs, so it
-cannot show how much of the GPU a kernel occupies (both in
+utilization.gpu is the percent of time over the past sample period during
+which one or more kernels was executing, so it cannot show how much of the GPU
+a kernel occupies (both in
 scheduler/contention.py), so the
 adaptive policy senses contention from its OWN recent latency drift - a rolling
 window of observed call latencies compared against the no-contention

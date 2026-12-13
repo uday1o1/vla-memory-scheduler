@@ -16,8 +16,7 @@ sequential order is the extreme: at K=16 of 36 it leaves a run of 20
 consecutive non-resident layers against 3 for the bisection rule.
 
 If latency tracks spread, sequential should be markedly slower. If latency is
-flat across that range, spread is not the mechanism and nestedness is the
-whole of the placement story.
+flat across that range, spread does not drive latency at these levels.
 """
 from __future__ import annotations
 

@@ -29,7 +29,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "legend.fontsize": 7,
-                     "svg.fonttype": "none", "pdf.fonttype": 42})
+                     "svg.fonttype": "none", "pdf.fonttype": 42,
+                     "svg.hashsalt": "vla"})  # stable ids, so reruns are byte-identical
+NO_DATE = {"pdf": {"CreationDate": None}, "svg": {"Date": None}}
 
 REPO = Path(__file__).resolve().parents[2]
 SHOWN = {
@@ -127,7 +129,7 @@ def sensitivity(runs, ax):
 
     Only the deadline policy reads the deadline, so the recorded calls of
     every other arm can be scored against any deadline after the fact. The
-    dotted vertical line is the deadline fixed before the run.
+    grey vertical line is the deadline fixed before the run.
     """
     mid = runs[0]["deadline_s"] / 1.15
     mults = [1.0 + i * 0.005 for i in range(101)]
@@ -137,9 +139,9 @@ def sensitivity(runs, ax):
                                   and c["tenant_admitted"] for c in r["calls"]) / len(r["demands"])
                               for r in rs) for m in mults]
         ax.plot(mults, ys, color=color, ls=ls, lw=1.4, label=label)
-    ax.axvline(1.15, color="#222", ls=":", lw=0.8)
+    ax.axvline(1.15, color="#bbbbbb", ls="-", lw=0.8)
     ax.set_xlabel("deadline, multiple of the mid profile's latency")
-    ax.set_ylabel("share of calls with both served")
+    ax.set_ylabel("share of calls\nwith both served")
     ax.set_ylim(0, 1.02)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=2, frameon=False)
 
@@ -158,7 +160,7 @@ def main() -> None:
     def save(fig, name):
         fig.tight_layout(pad=0.3)
         for ext in ("pdf", "svg"):
-            fig.savefig(args.outdir / f"{name}.{ext}")
+            fig.savefig(args.outdir / f"{name}.{ext}", metadata=NO_DATE[ext])
 
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(7.0, 2.7), sharex=True,
                                  gridspec_kw={"height_ratios": [1, 2.6]})

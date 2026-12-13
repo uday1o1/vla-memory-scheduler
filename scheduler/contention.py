@@ -3,14 +3,16 @@
 Contention intensity is defined DIRECTLY as duty cycle (busy_ms / (busy_ms +
 idle_ms)) of a saturating GEMM kernel, not measured via nvidia-smi or DCGM.
 
-Why: nvidia-smi's utilization.gpu counts a sample period as busy whenever any
-kernel runs, so it cannot show how much of the GPU a kernel occupies.
+Why: nvidia-smi's utilization.gpu is the percent of time over the past sample period during
+which one or more kernels was executing, so it cannot show how much of the GPU
+a kernel occupies.
 Fine-grained SM-occupancy counters (DCGM profiling) need GPU
 performance-counter access, which NVIDIA drivers restrict to administrators by
 default as a defence against GPU side-channel attacks, and which inside a
 container must be enabled on the host or granted when the container is started
 (--cap-add=SYS_ADMIN), so a cloud GPU may not expose them.
-Neither path gives a usable fractional-utilization measurement here.
+Neither path gives a usable measure of how much of the GPU the load occupies
+here.
 
 Since a saturating GEMM kernel occupies ~100% of SM resources while running,
 a 70% duty cycle constructs about 70% GPU occupancy without needing to

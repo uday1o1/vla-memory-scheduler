@@ -2,7 +2,7 @@
 
 Tests whether residency adaptation changes deadline-miss rate under compute
 contention. The hypothesis under test is that it does not: contention adds
-time per call at every residency level (medians of 2.82, 3.43 and 3.77s at
+time per call at each residency level measured (medians of 2.82, 3.43 and 3.77s at
 K=16, 24 and 33 on the second, fully contended call of each repetition,
 data/compute_interaction_3090.json), and every contended call at K=33 is
 faster than every contended call at K=16, so lowering K adds more streaming

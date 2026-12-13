@@ -21,10 +21,10 @@ This records the address and alignment of both buffers, and the identity and
 priority of the prefetch stream, on every rebuild alongside the latency that
 follows, and --reuse carries one kind of object, or all of them, over from
 the previous pipeline, so each can be compared with the outcome directly. A
-correlation identifies the mechanism and points at a fix, since buffers can be
+correlation points at the mechanism and at a fix, since buffers can be
 allocated once and reused across residency changes rather than reallocated.
-No correlation rules the addresses out and leaves reconstruction doing
-something else.
+No correlation argues against the addresses and points at something else in
+reconstruction.
 """
 from __future__ import annotations
 
@@ -243,8 +243,8 @@ def main() -> None:
             print("  Every rebuild received a distinct stream, so no stream was drawn")
             print("  twice in this run and identity carries no information here.")
         else:
-            print("  Fast and slow rebuilds drew disjoint sets of streams, so which")
-            print("  stream a rebuild receives is what separates them.")
+            print("  Fast and slow rebuilds drew disjoint sets of streams in this run,")
+            print("  consistent with the stream separating them.")
     print(f"\nSaved -> {args.output}")
 
 

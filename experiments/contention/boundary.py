@@ -7,9 +7,10 @@ for the profile-switching policy as well, so this repeats it with switching.
 The expectation: compute contention barely changes how much GPU memory is free
 (the contending process holds little beyond its CUDA context and its 4096x4096
 matrices), so the switching policy will select the same profile
-as the static policy and behave identically. If that holds, it establishes the
-boundary cleanly, that residency selection is a memory-domain lever and has no
-purchase on compute interference. If switching somehow differs, the reasoning
+as the static policy and behave identically. If that holds, the switching
+policy has no signal to act on under compute contention;
+experiments/contention/interaction.py measures whether any residency level
+would help. If switching somehow differs, the reasoning
 about what drives the policy is wrong and needs revisiting.
 """
 from __future__ import annotations
@@ -57,7 +58,7 @@ def main():
           f"CUDA MPS if its daemon was started).\n")
     print("Expectation: compute contention barely changes free memory,")
     print("so switching should select the same profile as static and")
-    print("behave identically, establishing the boundary.\n")
+    print("behave identically.\n")
 
     records = []
     for policy in ("static", "switching"):
@@ -110,9 +111,9 @@ def main():
         print(f"  switching profile={wp:<8} miss={wm:.2f} "
               f"mean={sum(wl)/len(wl) if wl else float('nan'):.2f}s")
         if sp == wp:
-            print("\n  Same profile chosen. Residency selection has no purchase on")
-            print("  compute interference, because compute contention barely changes")
-            print("  how much memory is free. The boundary holds.")
+            print("\n  Same profile chosen: under this load the switching policy did not")
+            print("  leave the static choice, as expected if contention barely changes")
+            print("  free memory.")
         else:
             print("\n  Profiles differ, which contradicts the stated expectation and")
             print("  means the reasoning about what drives the policy needs revisiting.")

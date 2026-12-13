@@ -184,7 +184,7 @@ def main() -> None:
     elif shed / base > 1.02 and rest / base > 1.02:
         print("  Both directions leave it, so it is not specific to offloading.")
     else:
-        print("  Neither direction reproduced the residue on this machine.")
+        print("  Neither direction reproduced the residue in this run.")
     if shed / base > 1.02:
         print(f"  Emptying the cache recovers "
               f"{100 * (shed - shed_c) / (shed - base):.0f}% of the loss, so it is "

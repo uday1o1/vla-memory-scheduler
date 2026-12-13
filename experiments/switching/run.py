@@ -4,8 +4,9 @@ Deadline-miss rate is the headline metric, under controlled memory pressure
 from a competing allocation.
 
 Memory pressure rather than compute contention is the regime under test.
-Compute contention adds time at every residency level (2.8 to 3.8s at
-K=16/24/33 on fully contended calls, experiments/contention/interaction.py),
+Compute contention adds time at each residency level measured (medians of
+2.82, 3.43 and 3.77s at K=16/24/33 on fully contended calls,
+experiments/contention/interaction.py),
 and every contended call at K=33 is faster than every one at K=16, so the
 fastest level stays fastest and residency has no lever against it: a
 static-versus-switching comparison under compute contention alone would be

@@ -152,8 +152,8 @@ def main() -> None:
     print(f"  calls above steady by 2%   {elevated if elevated else 'none'}")
     print(f"  total excess over the tail {excess_total:.2f}s")
     print("\n  This excess is paid after the layers have finished moving, so it")
-    print("  adds to the migration cost rather than being part of it. A policy")
-    print("  that changes residency often pays it every time.")
+    print("  adds to the migration cost rather than being part of it, on every")
+    print("  change that incurs it.")
 
     args.output.write_text(json.dumps(results, indent=2))
     print(f"\nSaved -> {args.output}")
