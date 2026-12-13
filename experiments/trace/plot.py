@@ -63,15 +63,12 @@ def timeline(runs, phase_calls, rep, ax_top, ax_bot, upto=None):
         ys = [c["total_s"] if c["total_s"] is not None else float("nan") for c in calls]
         ax_bot.plot(range(len(ys)), ys, marker="o", ms=3, lw=1.2, color=color, label=label)
     d = any_run["deadline_s"]
-    ax_bot.axhline(d, color="#222", ls="--", lw=1)
-    ax_bot.text(len(any_run["demands"]) - 0.5, d, f"deadline {d:.2f} s ", va="bottom",
-                ha="right", fontsize=7, zorder=5,
-                bbox=dict(facecolor="white", edgecolor="none", pad=0.5))
+    ax_bot.axhline(d, color="#222", ls="--", lw=1, label=f"deadline {d:.2f} s")
     ax_bot.set_xlabel("call")
     ax_bot.set_ylabel("latency including\nresidency change (s)")
     ax_bot.set_xlim(-0.5, len(any_run["demands"]) - 0.5)
     ax_top.legend(*ax_bot.get_legend_handles_labels(), fontsize=7, loc="lower left",
-                  bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, borderaxespad=0.2)
+                  bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, borderaxespad=0.2)
 
 
 # The two-by-two first, upstream mechanisms to both corrections, then the policy

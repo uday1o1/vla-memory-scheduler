@@ -40,7 +40,7 @@
 
 % layer movement
 \draw[mov, {Stealth[length=3.5pt]}-{Stealth[length=3.5pt]}] (hcopy.north) --
-  node[lab, right, align=left] {promote: copy in\\demote: free} (rlay.south);
+  node[lab, left, align=right] {promote: copy in\\demote: free} (rlay.south);
 \draw[mov] (hcopy.east) -| node[lab, pos=0.3, below] {stream} (pipe.south);
 \draw[mov] (pipe.west) -| (buf.south);
 
