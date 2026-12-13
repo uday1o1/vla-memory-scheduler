@@ -40,9 +40,9 @@ Video: \href{\videourl}{\nolinkurl{video}}}}
 \maketitle
 
 \begin{abstract}
-Vision-language-action (VLA) driving models outgrow the GPUs they must share.
+Vision-language-action driving models can outgrow the GPUs they share.
 oom-free-alpamayo runs the 22\,GB Alpamayo-R1-10B on smaller GPUs by
-streaming layers from host memory and keeping a fixed number of them resident,
+streaming layers from host memory, keeping a fixed number resident,
 chosen once offline. We ask whether switching at runtime among three
 pre-profiled residency configurations (profiles) serves both the model and a
 co-located tenant whose memory demand changes better than a static choice, and whether
@@ -57,12 +57,12 @@ strongest static baseline, choosing once at startup (\UpBothTwo{} against
 because residency changes cause \UpTransMissTwo{} misses per 48-call run. A
 two-by-two ablation places this cost in copy-back demotion: keeping a pinned
 host copy cuts change-caused misses to \EvenCleanTransMissTwo{} per run, whereas
-a nested placement, which provably moves the fewest layers, does not detectably
-reduce them. Switching never refuses the tenant; with both corrections it is
-not detectably different from startup selection on calls with both parties
-served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
-Under copy back, a deadline-aware policy that changes less often lowers misses,
-at a cost in latency. Lowering residency did not offset the compute contention
+nested placement, which provably moves the fewest layers, does not detectably
+reduce them. Switching never refuses the tenant; with both corrections, at the preset
+deadline, it is not detectably different from startup selection on calls with
+both parties served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
+A deadline-aware policy that changes less often lowers copy-back misses at a
+latency cost. Lowering residency did not offset the compute contention
 tested.
 \end{abstract}
 
@@ -317,15 +317,16 @@ comparison & values & $p$ & Holm $p$ \\
 
 The trace experiment, the characterization and the demotion measurements ran
 on one RTX~3090, the trace host (24\,GB, PCIe~3.0~x16, driver~\TraceDriver).
-Other results come from three further RTX~3090 hosts, numbered second to
-fourth, an RTX~4090 and an RTX~5070~Ti, and name their host where they appear;
-Section~\ref{sec:failure} lists the files that do not record one. Each baseline stands for a design
-in the literature or in practice. \emph{Static fast} is oom-free-alpamayo's
+Other results whose files record a host come from three further RTX~3090
+hosts, numbered second to fourth, and an RTX~4090, and name it where they
+appear; Section~\ref{sec:failure} names the results whose files record none,
+among them the RTX~5070~Ti session. Each baseline stands for a design
+in the literature or in practice. Offloading frameworks that fix the split at load (Section~\ref{sec:related}) behave as static choices here; the upstream system, which reports up to a $3.55\times$ speedup over Accelerate offloading on a 16\,GB RTX~5070~Ti \cite{roh2026oomfree}, stands for them. \emph{Static fast} is oom-free-alpamayo's
 own residency level on a 24\,GB card. \emph{Static compact} is worst-case
 sizing. \emph{Startup selection} chooses once from the memory available at
-the first call; it is the strongest simple baseline, and on this trace it
-holds the mid profile throughout, which is also the best of the three fixed
-profiles in hindsight. \emph{Runtime switching with the upstream mechanisms}
+the first call; at the preset deadline it is the strongest static baseline,
+and on this trace it holds the mid profile throughout, which at that deadline
+is also the best of the three fixed profiles in hindsight. \emph{Runtime switching with the upstream mechanisms}
 is a controller built from oom-free-alpamayo's own placement and demotion.
 \emph{Runtime switching with evenly spaced placement and a host copy} pairs
 upstream placement with a host copy, the arrangement Oneiros relies on
@@ -361,8 +362,8 @@ host was not recorded held memory in another process before the model started, a
 with startup selection reading measured free memory
 (\texttt{torch.cuda.mem\_get\_info}, which works across processes without
 privileges). Table~\ref{tab:admission} shows the result. At 7\,GB static fast
-loads but runs out of memory before completing a call, and at 10\,GB it does
-not load; startup selection picks a smaller profile and completes every call.
+loads but runs out of memory before completing its first repetition, and at
+10\,GB it runs out of memory while loading; startup selection picks a smaller profile and completes every call.
 At 10\,GB it still misses \AdmTenMiss{} of deadlines, so the gain at that
 level is in completing at all. When the
 memory is released partway through a run, upgrading from the compact to the
@@ -373,7 +374,7 @@ change of \UpgradeCostMin{} to \UpgradeCostMax{}\,s.
 \begin{table}[t]
 \caption{Pressure held before launch: completion rate and miss rate over 8
 repetitions in one model process per arm and level. At 7 and 10\,GB static
-fast fails on its first call or at load, its process stops and the remaining
+fast fails in its first repetition or while loading, its process stops and the remaining
 repetitions count as failures, so no test is reported there. The deadline, \AdmDeadline{}\,s, follows the trace's rule from
 the profiles measured for this experiment.}
 \label{tab:admission}
@@ -437,8 +438,8 @@ orders, copy back costs \DemoteCopyPerLayer{}\,s per layer demoted against
 \PromotePerLayer{}\,s per layer promoted, and keeping a host copy makes
 demotion \DemoteRatioMin{} to \DemoteRatioMax{} times cheaper
 (Fig.~\ref{fig:cost}b). Promotion is \PromoteSlowMin{} to \PromoteSlowMax{}
-percent slower with copy back. Outputs are bit-identical across residency
-levels and mechanisms.
+percent slower with copy back. Outputs are bit-identical across the three
+profiles and both mechanisms on the clip measured.
 
 \begin{figure*}[t]
 \centering
@@ -485,12 +486,13 @@ policy & L & miss & refused & both & latency (s) \\
 \caption{One repetition at 2 calls per phase. Top: the tenant's demand. Bottom:
 each call's latency including the residency change before it. Under the
 upstream mechanisms, demotions add seconds to the calls after a rise in demand;
-with a host copy those spikes almost vanish.}
+with a host copy those added seconds almost vanish, and the peaks that remain
+are calls on the compact profile in the 11\,GB phases.}
 \label{fig:timeline}
 \end{figure*}
 
-\textbf{At the preset deadline, switching built from the upstream mechanisms
-loses to startup selection.} At 2 calls per phase it serves both parties on \UpBothTwo{} of
+\textbf{At the preset deadline and 2 calls per phase, switching built from
+the upstream mechanisms loses to startup selection.} At 2 calls per phase it serves both parties on \UpBothTwo{} of
 calls against \StartupBoth{} (Table~\ref{tab:primary}), because residency
 changes cause \UpTransMissTwo{} misses per run, about one call in \UpTransMissOneIn{}. At 6
 calls per phase the difference is not detectable (\UpBothSix{} against
@@ -570,8 +572,10 @@ identical, at both churn rates; at most \SensNullMaxPairs{} of 8 pairs differ). 
 ($p = \SensFourtyP$ at 1.40 times), where static compact also catches up by
 1.50 times. Switching with the upstream mechanisms serves both on fewer calls
 than startup selection only near the preset deadline ($p < 0.05$ from
-\UpLoseLo{} to \UpLoseHi{} times at 2 calls per phase) and on more calls from
-\UpWinFrom{} times at both churn rates ($p \le \UpWinPMax$). Across the same
+\UpLoseTwoLo{} to \UpLoseTwoHi{} times at 2 calls per phase and from
+\UpLoseSixLo{} to \UpLoseSixHi{} at 6, a range that leaves out the preset 1.15)
+and on more calls from \UpWinFrom{} times at both churn rates (largest
+$p = \UpWinPMax$). Across the same
 range the host-copy arms never miss more calls on average than the copy-back
 arm with the same placement.
 
@@ -613,7 +617,10 @@ call as the contended one. Contention raised the median call time by \ContAddSix
 removes only \ContRemoved{}\,s of it while adding \StreamAdded{}\,s of
 streaming, and every contended call at $K=33$ (\ContFastMin{} to
 \ContFastMax{}\,s) beat every one at $K=16$ (\ContSlowMin{} to
-\ContSlowMax{}\,s), so the fast profile stayed fastest. Contention also barely moves free memory (\ContFreeGB{} against
+\ContSlowMax{}\,s), so the fast profile stayed fastest. Calls are faster on this host than on
+the trace host: without the load, the median call at $K=33$ took
+\ContFreeFast{}\,s, against \CalFastMed{}\,s on the trace host for the same
+clip. Contention also barely moves free memory (\ContFreeGB{} against
 \NoContFreeGB{}\,GB free at launch in separate runs, with the fast profile
 chosen in both), so a policy driven by free memory has neither a useful lever
 nor a signal against it.
@@ -645,9 +652,13 @@ penalty as measured did not appear in the trace.
 and null results here bound only that. The tenant is designed: it holds memory
 and computes nothing, and the headline rates follow from its pattern (the
 11\,GB phases are a quarter of calls and only the compact profile fits there,
-which holds switching's miss rate near a quarter, \BestMissTwo{} of calls, and
+which holds the miss rate of switching with a host copy near a quarter,
+\BestMissTwo{} of calls with both corrections, and
 the tenant asks for memory in five of eight phases, which sets static fast's
-refusal rate). The trace policies are told the tenant's demand; the results
+refusal rate). Because the only profile that fits beside the 11\,GB demand
+misses the preset deadline on almost every call, almost no call in those phases
+can serve both parties, so at the preset deadline both served stays near three
+quarters for startup selection and for switching with a host copy alike. The trace policies are told the tenant's demand; the results
 show what a cooperative policy achieves, not one reacting to measured
 pressure. Startup selection's result depends on the trace opening in an 8\,GB
 phase; opened in an idle phase it would hold the fast profile and refuse the
@@ -659,7 +670,7 @@ the mid profile, so the deadline's margin over that profile's steady latency
 ranged from \MarginMin{} to \MarginMax{}\,s by clip. Memory pressure is
 emulated by the tenant on a 24\,GB card rather than given by a smaller card, and the trace experiment ran on
 one RTX~3090 host; latency and demotion cost depend on the host, so profiles
-must be measured on each machine. The model runs at \InfMin{} to \InfMax{}\,s
+must be measured on each machine. The model's inference takes \InfMin{} to \InfMax{}\,s
 per call in the trace, far from a control rate, so the results concern the
 mechanics of sharing a GPU, not closed-loop driving. Clocks were not locked.
 \NoHostCount{} result files do not record their host; among the results above
@@ -669,18 +680,23 @@ placements.
 
 \section{Conclusion and Future Work}\label{sec:conclusion}
 
-Changing residency at runtime lets a layer-streamed VLA admit a tenant whose
-memory demand comes and goes; of the fixed profiles, only the compact one
-admits it on every call, and it misses most deadlines. Whether the cost of changing undoes that depends on
-how layers are demoted. At the preset deadline and the faster churn rate,
-switching built from the upstream mechanisms serves both parties on fewer
-calls than choosing once at startup, because copying layers back to host
-memory makes about one call in \UpTransMissOneIn{} miss. Keeping a pinned host
-copy removes nearly all of those misses; switching, which never refuses the
-tenant, then trades refusals for misses against startup selection. Which layers move matters much less: a nested order
+We asked whether switching residency at runtime serves both a layer-streamed
+VLA and a tenant whose memory demand changes better than a static choice, and
+whether the cost of changing causes misses a static choice avoids. Against
+static fast and static compact it does: switching with both corrections serves
+both parties on more calls than either at both churn rates (secondary,
+$p = \FixedBothP$ each), where static fast refuses the tenant whenever it asks
+for memory and static compact misses most deadlines. Against choosing once at
+startup it does not at the preset deadline. At the faster churn rate, switching
+built from the upstream mechanisms serves both parties on fewer calls, because
+copying layers back to host memory makes about one call in
+\UpTransMissOneIn{} miss: the cost of changing does cause misses. Keeping a pinned host copy removes nearly
+all of those misses; switching, which never refuses the tenant, then trades
+refusals for misses against startup selection, and serves both on more calls
+only with more slack in the deadline (exploratory). Which layers move matters much less: a nested order
 moves the fewest layers but does not detectably change how many misses a
-change causes. For a runtime that resizes a streamed model the recommendation
-is therefore, in order: keep the host copy; without one, prefer a
+change causes. On this testbed the results therefore recommend, in order: keep the host
+copy where host memory can hold it pinned; without one, prefer a
 configuration that need not change; and use a nested order, which showed no
 detectable steady-state cost.
 

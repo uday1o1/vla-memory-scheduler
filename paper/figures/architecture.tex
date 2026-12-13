@@ -9,7 +9,7 @@
   mem/.style={draw=black!70, rounded corners=3pt, inner sep=4pt},
   ctl/.style={-{Stealth[length=3.5pt]}, dashed, semithick},
   mov/.style={-{Stealth[length=3.5pt]}, thick},
-  lab/.style={font=\tiny, inner sep=1.5pt, fill=white}]
+  lab/.style={font=\scriptsize, inner sep=1.5pt, fill=white}]
 
 % control path
 \node[ten, minimum width=1.45cm] (tenant) at (0.55, 0) {Tenant\\demand $D$};
@@ -22,12 +22,12 @@
 \node[ours, minimum width=1.55cm] (rlay) at (2.35, -2.75) {$K$ resident\\layers};
 \node[up, minimum width=1.25cm] (buf) at (4.05, -2.75) {two stream\\buffers};
 \node[mem, fit=(tmem)(rlay)(buf)] (gpu) {};
-\node[font=\tiny, anchor=south east, inner sep=1pt] at (gpu.north east) {GPU memory $M$};
+\node[font=\scriptsize, anchor=south east, inner sep=1pt] at (gpu.north east) {GPU memory $M$};
 
 % host memory and the upstream pipeline
 \node[ours, minimum width=2.9cm] (hcopy) at (2.35, -4.45) {pinned host copy\\of all 36 layers};
 \node[mem, fit=(hcopy)] (host) {};
-\node[font=\tiny, anchor=north west, inner sep=1pt] at (host.south west) {host memory};
+\node[font=\scriptsize, anchor=north west, inner sep=1pt] at (host.south west) {host memory};
 \node[up, minimum width=2.0cm] (pipe) at (6.45, -3.6) {streaming pipeline\\(prefetch stream)};
 
 % control
@@ -45,7 +45,7 @@
 \draw[mov] (pipe.west) -| (buf.south);
 
 % key
-\begin{scope}[shift={(0, -5.5)}, font=\tiny]
+\begin{scope}[shift={(0, -5.5)}, font=\scriptsize]
   \node[ours, minimum height=0.25cm, minimum width=0.35cm] at (0, 0) {};
   \node[anchor=west] at (0.22, 0) {this work};
   \node[up, minimum height=0.25cm, minimum width=0.35cm] at (1.55, 0) {};
