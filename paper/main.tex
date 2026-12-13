@@ -339,7 +339,8 @@ median steady inference times, averaged over repetitions, differ by at most
 
 Latency falls almost linearly with resident layers, by \LatPerLayer{}\,s per
 layer, and GPU memory in use rises by \MemPerLayer{}\,GB per layer
-(Fig.~\ref{fig:tradeoff}). The three profiles span \FastLat{} to
+(Fig.~\ref{fig:tradeoff}; evenly spaced placement, as the upstream profiler
+places layers). The three profiles span \FastLat{} to
 \CompactLat{}\,s and \CompactMem{} to \FastMem{}\,GB. oom-free-alpamayo reports
 \CitedUpstreamLatency\,s per call on an RTX~5070~Ti with \CitedUpstreamK{}
 resident layers and clocks locked \cite{roh2026oomfree}; our run on that card
@@ -642,15 +643,16 @@ streaming, and every contended call at $K=33$ (\ContFastMin{} to
 the trace host: without the load, the median call at $K=33$ took
 \ContFreeFast{}\,s, against \CalFastMed{}\,s on the trace host for the same
 clip. Contention also barely moves free memory (\ContFreeGB{} against
-\NoContFreeGB{}\,GB free at launch in separate runs, with the fast profile
+\NoContFreeGB{}\,GB free at launch in separate runs on an RTX~3090 whose host
+was not recorded, with the fast profile
 chosen in both), so a policy driven by free memory has neither a useful lever
 nor a signal against it.
 
 \textbf{The nested order is not the best one.} Measured by spread, the
 longest run of consecutive streamed layers, recursive bisection is worse than
 the evenly spaced rule at \BisectWorse{} of the 32 levels from $K=2$ to 33 and
-better at \BisectBetter{}, and \OrdersBetter{} other nested orders have a
-smaller mean spread. Spread matters only a little: a sequential order, equally
+better at \BisectBetter{}, and \OrdersBetter{} of the five other nested orders
+we tested have a smaller mean spread. Spread matters only a little: a sequential order, equally
 move-optimal but clustered, was \SeqCostMin{} and \SeqCostMax{} percent slower
 than recursive bisection at $K=16$ and 24 in one session, measured in one
 order, on an RTX~4090. The order used here
@@ -658,8 +660,9 @@ is therefore not a contribution.
 
 \textbf{Pipeline rebuilds can carry an intermittent penalty.} On the second
 RTX~3090 host, \RebuildSlow{} of \RebuildTotal{} rebuilds with residency
-unchanged left inference \RebuildSlowMin{} to \RebuildSlowMax{} percent slower
-until the next rebuild. The penalty follows the prefetch stream each rebuild
+unchanged that drew a new prefetch stream left inference \RebuildSlowMin{} to
+\RebuildSlowMax{} percent slower until the next rebuild, and none of
+\RebuildReuseTotal{} that carried the previous pipeline's stream over did. The penalty follows the prefetch stream each rebuild
 draws from PyTorch's stream pool: \StreamsRebuilds{} pipeline builds drew \StreamsDistinct{}
 distinct streams, and the \StreamsSlow{} slow ones were slow every time they
 were drawn. The same probe on an RTX~4090 spanned \RebuildFourNinetySpan{}

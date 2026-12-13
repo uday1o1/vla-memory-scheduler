@@ -999,6 +999,15 @@ def negative(out):
     # the largest stretch is below the smallest rebuild penalty
     assert 100 * out["_stretch_max"] < min(excess)
     put(out, "RebuildTotal", total)
+    # the same host's probes that carry the previous pipeline's prefetch stream
+    # over: none of their rebuilds is slow by the same rule
+    reuse_total, reuse_slow = 0, 0
+    for name in ("iso_stream_3090.json", "reuse_stream_3090.json"):
+        meds = [b["median"] for b in json.loads((DATA / name).read_text())["rebuilds"]][1:]
+        reuse_total += len(meds)
+        reuse_slow += sum(m > 1.05 * min(meds) for m in meds)
+    assert reuse_slow == 0
+    put(out, "RebuildReuseTotal", reuse_total)
     put(out, "RebuildSlowMin", f(min(excess), 0))
     put(out, "RebuildSlowMax", f(max(excess), 0))
     # which prefetch stream each rebuild drew: eight distinct, two persistently slow
