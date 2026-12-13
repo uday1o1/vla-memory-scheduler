@@ -4,7 +4,7 @@ prints, recomputed from data/ each time it runs.
 Where an analysis script exists (experiments/trace, switching and placement),
 values come from the same functions it prints from, so the paper and that
 analysis cannot disagree; the other values are computed here directly from
-the logs. The claims the text makes about a number (a direction, a
+the logs. Most claims the text makes about a number (a direction, a
 quantifier such as "every" or "none", a bound such as "at most", a
 significance threshold) are asserted here on unrounded values. A failed
 assert stops the run before numbers.tex is written.
@@ -190,6 +190,17 @@ def design(out):
     clip_of = {r["rep"]: r["clip_id"] for r in RUNS}
     assert all(r["clip_id"] == clip_of[r["rep"]] for r in RUNS)
     assert sorted(collections.Counter(clip_of.values()).values()) == [1, 1, 1, 1, 2, 2]
+    # the tenant's demand pattern, one pass at 6 calls per phase, three at 2
+    pattern = (8.0, 11.0, 8.0, 0.0, 8.0, 0.0, 11.0, 0.0)
+    for r in RUNS:
+        L = trace.arm_name(r)[3]
+        assert r["demands"] == [g for g in pattern for _ in range(L)] * (6 // L)
+        assert [c["demand_gb"] for c in r["calls"]] == r["demands"]
+    # arm order shuffled: a different order in every repetition
+    def order(rep):
+        return tuple(trace.arm_name(r) for r in sorted(
+            (r for r in RUNS if r["rep"] == rep), key=lambda r: r["position"]))
+    assert len({order(rep) for rep in clip_of}) == 8
     # static and startup arms never change residency
     assert all(not c["switched_from"] for r in RUNS
                if trace.arm_name(r)[0] in ("static_fast", "static_compact", "startup")
@@ -272,6 +283,24 @@ def trace_main(out):
 
     up2, up6 = ARMS[rt("upstream", "copy", 2)], ARMS[rt("upstream", "copy", 6)]
     best2, best6 = ARMS[rt("nested", "clean", 2)], ARMS[rt("nested", "clean", 6)]
+    # the change-caused misses, and those due to copy back alone, cover the
+    # upstream arm's shortfall against startup selection
+    assert up2["both_served"] + up2["transition_misses"] / 48 >= startup["both_served"]
+    from_copy = up2["transition_misses"] - ARMS[rt("upstream", "clean", 2)]["transition_misses"]
+    assert up2["both_served"] + from_copy / 48 >= startup["both_served"]
+
+    # switching's lower mean latency comes from the idle calls
+    def lat(arm, idle):
+        return statistics.mean(c["total_s"] for r in RUNS if trace.arm_name(r) == arm
+                               for c in r["calls"] if (c["demand_gb"] == 0) == idle)
+    for L in (2, 6):
+        assert lat(rt("nested", "clean", L), True) < lat(STARTUP, True)
+        assert lat(rt("nested", "clean", L), False) >= lat(STARTUP, False)
+    # at the preset deadline no switching arm serves both on detectably more calls
+    for k_ in ARMS:
+        if k_[0] in ("runtime", "deadline"):
+            c_ = cmp("both_served", k_, STARTUP)
+            assert c_["identical"] or c_["p"] >= ALPHA or c_["mean_x"] < c_["mean_y"], k_
     put(out, "UpBothTwo", f(up2["both_served"], 3))
     put(out, "UpBothSix", f(up6["both_served"], 3))
     put(out, "BestBothTwo", f(best2["both_served"], 3))
@@ -336,7 +365,7 @@ def trace_main(out):
         # evenly spaced with a host copy trades refusals for misses as well
         b_ = rt("upstream", "clean", L)
         assert ARMS[b_]["refused_rate"] == 0
-        assert all(cmp(k_, b_, STARTUP)["p"] < ALPHA for k_ in ("miss_rate", "refused_rate"))
+        assert all(cmp(k_, b_, STARTUP)["p"] == out["_pmin"] for k_ in ("miss_rate", "refused_rate"))
         assert cmp("both_served", b_, STARTUP)["p"] >= ALPHA
     assert abs(startup["both_served"] - 0.75) < 0.01
     put(out, "CompactElevenCalls", len(c11))
@@ -387,13 +416,21 @@ def ablation(out):
     # copy back accounts for most change-caused misses
     assert all(cells[pl, "clean", L]["transition_misses"] < cells[pl, "copy", L]["transition_misses"] / 2
                for pl in ("upstream", "nested") for L in (2, 6))
-    # a host copy removes nearly all of them
+    # at 2 calls per phase under evenly spaced placement, a host copy removes at
+    # least 90 percent of them
     assert cells["upstream", "clean", 2]["transition_misses"] <= \
         0.1 * cells["upstream", "copy", 2]["transition_misses"]
-    # placement has no detectable effect in any cell
+    # placement has no detectable effect in any cell; the three cells outside
+    # the primary family are stated with their smallest p and largest difference
+    other_p, other_diff = [], []
     for de, L in product(("copy", "clean"), (2, 6)):
         c = cmp("transition_misses", rt("nested", de, L), rt("upstream", de, L))
         assert c["identical"] or c["p"] >= ALPHA, (de, L)
+        if (de, L) != ("copy", 2):
+            other_p.append(1.0 if c["identical"] else c["p"])
+            other_diff.append(abs(c["mean_x"] - c["mean_y"]))
+    put(out, "PlaceOtherMinP", lo(min(other_p)))
+    put(out, "PlaceOtherMaxDiff", hi(max(other_diff)))
     pl = out["_family"]["Placement"][0]
     put(out, "PlaceDiffMin", signed(int(min(pl["diffs"]))))
     put(out, "PlaceDiffMax", signed(int(max(pl["diffs"]))))
@@ -420,6 +457,16 @@ def ablation(out):
     # tenant waits: several seconds with copy back, under half a second with a host copy
     for key, a in cells.items():
         assert (a["tenant_wait_s"] >= 3) if key[1] == "copy" else (a["tenant_wait_s"] < 0.5), key
+    # the wait falls with a host copy in every cell
+    for pl_, L_ in product(("upstream", "nested"), (2, 6)):
+        c_ = cmp("tenant_wait_s", rt(pl_, "clean", L_), rt(pl_, "copy", L_))
+        assert c_["mean_x"] < c_["mean_y"] and c_["p"] < ALPHA, (pl_, L_)
+    # placement matters less than demotion at each churn rate
+    for L_ in (2, 6):
+        def tm(pl_, de_):
+            return cells[pl_, de_, L_]["transition_misses"]
+        assert max(abs(tm("nested", de_) - tm("upstream", de_)) for de_ in ("copy", "clean")) < \
+            min(abs(tm(pl_, "clean") - tm(pl_, "copy")) for pl_ in ("upstream", "nested"))
 
     labels = {("upstream", "copy"): ("evenly spaced", "copy back"),
               ("nested", "copy"): ("nested", "copy back"),
@@ -481,6 +528,9 @@ def deadline_policy(out):
     top = max(a["both_served"] for a in ARMS.values())
     assert dl2["both_served"] == top and dl6["both_served"] >= sorted(
         a["both_served"] for a in ARMS.values())[-2]
+    # strictly the highest means of any arm
+    assert min(dl2["both_served"], dl6["both_served"]) > max(
+        a["both_served"] for k_, a in ARMS.items() if k_[:3] != ("deadline", "nested", "copy"))
     ps, same = set(), set()
     for L in (2, 6):
         c = cmp("both_served", rt("nested", "copy", L, "deadline"), STARTUP)
@@ -605,7 +655,11 @@ def characterization(out):
     put(out, "MemPerLayer", f(statistics.linear_regression(mk, mem).slope))
     fit = statistics.linear_regression(mk, mem)
     assert fit.slope > 0  # memory in use rises with K
-    # the cap of 35 binds (K=0 memory estimated from the fit; the profiler's K=0 peak is not logged)
+    assert all(len(v["times_s"]) == 5 for v in cal.values())  # Fig. 2: mean of 5 calls
+    # the cap of 35 binds: K=0 memory extrapolated from the fits of memory in use
+    # and of peak allocation (the profiler's own K=0 peak is not logged)
+    pk = statistics.linear_regression(mk, [vram[str(k)]["peak_alloc_gb"] for k in mk])
+    assert (RUNS[0]["total_gb"] - 1 - pk.intercept) / pk.slope > 35
     assert (RUNS[0]["total_gb"] - 1 - fit.intercept) / fit.slope > 35
     put(out, "FastLat", f(cal["33"]["mean_s"]))
     put(out, "CompactLat", f(cal["16"]["mean_s"]))
@@ -649,6 +703,7 @@ def admission(out):
             if r["profile_chosen"] and r["profile_chosen"]["name"] == "mid"}
     assert len({r["deadline_s"] for r in recs}) == 1 and len(mids) == 1
     assert abs(recs[0]["deadline_s"] - mids.pop() * 1.15) < 1e-6
+    assert all(len(r["reps"]) == 8 for r in recs)  # Table II: 8 repetitions
     put(out, "AdmDeadline", f(recs[0]["deadline_s"]))
     rows = []
     for gb, arms in sorted(by.items()):
@@ -700,6 +755,9 @@ def placement(out):
     # Upstream is not nested: K=17 to 18 moves 33 layers.
     worst = len(set(upstream_placement(17)) ^ set(upstream_placement(18)))
     assert worst == 33 and len(set(nested_placement(17)) ^ set(nested_placement(18))) == 1
+    # the nested rule moves exactly |K' - K| layers for every pair of levels
+    assert all(len(set(nested_placement(a)) ^ set(nested_placement(b))) == abs(a - b)
+               for a in range(36) for b in range(36))
     put(out, "EvenMovesSeventeen", worst)
 
     runs = bench_analyze.load_runs()
@@ -710,9 +768,11 @@ def placement(out):
     assert ref[0] == (124, 8)
     # every speedup above 1: the sessions agree in direction
     assert all(v["x"] > 1 for d in matched.values() for v in bench_analyze.speedups(d).values())
-    # the RTX 5070 Ti run used at most 14 resident layers
+    # the RTX 5070 Ti run measured latency up to K=14; its paths match the
+    # --max-k 14 runs (move counts above)
     assert max(int(k) for k in runs["placement_bench_5070ti.json"]["latency"]) == 14
     put(out, "EvenMovesStepOne", ref[0][0])
+    put(out, "NestMovesStepOne", ref[0][1])
     put(out, "MovesRowEven", " & ".join(str(m[0]) for m in ref))
     put(out, "MovesRowNest", " & ".join(str(m[1]) for m in ref))
     put(out, "FourNinetyOneUp", f(bench_analyze.speedups(runs["placement_bench_4090_k14.json"])["1"]["x"]))
@@ -745,9 +805,14 @@ def placement(out):
         first = "nested" if "--nested-first" in d["meta"]["argv"] else "upstream"
         assert p.name.endswith(f"{first}_first.json")
         sp = bench_analyze.speedups(d)
+        # Table III: five repetitions of each path per process
+        assert all(len(v[o]["times"]) == 5 for v in d["transition"].values()
+                   for o in ("upstream", "nested"))
         assert [v["moves"] for v in sp.values()] == ref
         by_order[first].append([v["x"] for v in sp.values()])
     assert len(by_order["upstream"]) == 3 and len(by_order["nested"]) == 3
+    # the measurement order alternates over the six processes
+    assert [p.name.split("_")[1] for p in sessions] == ["upstream", "nested"] * 3
     # The sessions' host, recorded in host.txt with nvidia-smi; the paper prints
     # "PCIe 4.0" for it, so a log from another GPU or link would fail here.
     lines = (SESSIONS / "host.txt").read_text().splitlines()
@@ -818,6 +883,8 @@ def demotion(out):
 def contention(out):
     d = json.loads((DATA / "compute_interaction_3090.json").read_text())
     assert d["mps"] and d["meta"]["args"]["duty_cycle"] == "0.7" and d["meta"]["args"]["reps"] == "8"
+    assert (d["meta"]["gpu"], d["meta"]["driver_version"], d["meta"]["pcie_link_gen_max"]) == \
+        ("NVIDIA GeForce RTX 3090", "570.181", "4")  # the third host, as the paper prints it
     lv = d["levels"]
     # Each repetition times two calls per condition. The first contended call of
     # each repetition ran faster than the second at every level, a gap absent
@@ -883,6 +950,7 @@ def negative(out):
     others = [getattr(baselines, n)() for n in dir(baselines)
               if n.startswith("order_") and n not in ("order_bisection", "order_sequential")]
     assert len(others) == 4 and all(mean_spread(o) < bis for o in others)
+    assert mean_spread(baselines.order_sequential()) > bis  # so exactly four orders beat it
     put(out, "OrdersBetter", "four")
 
     # Sequential order against recursive bisection, steady latency, RTX 4090.
@@ -945,9 +1013,23 @@ def provenance(out):
                  "compute_boundary_results_3090.json"):
         assert used in no_meta
     put(out, "NoHostCount", "Ten")
-    # every other file records its GPU
-    assert all("gpu" in json.loads(p.read_text())["meta"]
+    # every other file records its host: GPU, driver and PCIe link
+    assert all({"gpu", "driver_version", "pcie_link_gen_max"} <= json.loads(p.read_text())["meta"].keys()
                for p in DATA.glob("*.json") if p.name not in no_meta)
+    # hosts are told apart by GPU, driver and PCIe generation: the trace host,
+    # the second host, four RTX 3090 hosts and one RTX 4090 in all
+    def fp(p):
+        m = json.loads(p.read_text())["meta"]
+        return m["gpu"], m["driver_version"], m["pcie_link_gen_max"]
+    metas = {p.name: fp(p) for p in [*DATA.glob("*.json"), *SESSIONS.glob("*.json")] if p.name not in no_meta}
+    tfp, second = metas["trace_results_3090.json"], metas["placement_bench_3090new_k14.json"]
+    assert all(v == tfp for n, v in metas.items()
+               if n.startswith(("calibration_", "vram_per_k_", "eviction_")))
+    assert all(v == second for n, v in metas.items() if n.startswith(
+        ("placement_bench_3090new", "rebuild_only_", "buffer_placement2_", "stream_identity_", "iso_events_")))
+    assert len({v for v in metas.values() if "3090" in v[0]}) == 4
+    assert len({v for v in metas.values() if "4090" in v[0]}) == 1
+    assert "4090" in metas["spread_latency_4090.json"][0] and "4090" in metas["rebuild_4090.json"][0]
     # The trace host recorded its hardware in the trace log's meta.
     meta = json.loads((DATA / "trace_results_3090.json").read_text())["meta"]
     # The paper prints "PCIe 3.0 x16" for it; a log from another GPU or link would fail here.
