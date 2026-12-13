@@ -46,22 +46,22 @@ streaming layers from host memory and keeping a fixed number resident,
 chosen offline. We ask whether switching at runtime among three
 pre-profiled residency configurations (profiles) serves the model and a
 co-located tenant whose memory demand changes better than a static choice, and whether
-residency changes cause deadline misses that a static choice avoids. In \TraceRuns{} runs on an RTX~3090, at the preset deadline every
-static choice fails one party: the offline choice refuses the tenant on \StaticFastRefused{} of calls
+residency changes cause deadline misses that a static choice avoids. Results below are at a preset deadline, over \TraceRuns{} runs on an
+RTX~3090. Every static choice fails one party: the offline choice refuses the tenant on \StaticFastRefused{} of calls
 and the smallest profile misses \StaticCompactMiss{} of deadlines. When demand
 changes every two calls, switching built from oom-free-alpamayo's
-mechanisms serves both parties at the preset deadline on fewer calls than the
-strongest static baseline, choosing once at startup (\UpBothTwo{} against
+mechanisms serves both parties on fewer calls than the
+strongest static baseline, startup selection (\UpBothTwo{} against
 \StartupBoth{}, Holm-adjusted $p = \PrimUpBothPadj$),
 because residency changes cause \UpTransMissTwo{} misses per 48-call run. An
 ablation places this cost in copy-back demotion: a pinned
 host copy cuts change-caused misses to \EvenCleanTransMissTwo{} per run, whereas
 nested placement, which provably moves the fewest layers, does not detectably
-reduce them. Switching never refuses the tenant; with both corrections, at the preset
-deadline, it is not detectably different from startup selection on calls with
+reduce them. Switching never refuses the tenant; with both corrections it is not detectably
+different from startup selection on calls with
 both served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
 Under copy back with nested placement, a deadline-aware policy that changes
-less often lowers misses at a latency cost. Lowering residency did not offset the compute contention
+less often lowers misses at a latency cost. Separately, lowering residency did not offset the compute contention
 tested.
 \end{abstract}
 
@@ -105,9 +105,9 @@ makes policies comparable call by call, released with every per-call log
 startup selection, runtime switching and a deadline-aware variant), with
 deadline misses and tenant refusals as joint measures (Section~\ref{sec:trace});
 \item a two-by-two ablation that decomposes the cost of a residency change into
-placement and demotion, and finds that at 2 calls per phase copy-back
-demotion accounts for most change-caused misses, while placement has no
-detectable effect on them at either churn rate
+placement and demotion, and finds that at the preset deadline and 2 calls per
+phase copy-back demotion accounts for most change-caused misses, while
+placement has no detectable effect on them at either churn rate
 (Sections~\ref{sec:cost}
 and~\ref{sec:trace});
 \item boundaries and negative results: under the compute load tested, lowering
@@ -562,8 +562,8 @@ against \NestCopyMissTwo{} for runtime switching at 2 calls per phase
 6 ($p = \DeadlineMissSixP$, secondary), but its mean latency is higher,
 \DeadlineLatTwo{} against \NestCopyLatTwo{}\,s and \DeadlineLatSix{} against
 \NestCopyLatSix{}\,s ($p = \MinP$ each, secondary). It serves both parties on
-\DeadlineBothTwo{} and \DeadlineBothSix{} of calls, the highest means of any arm,
-but not detectably above startup selection ($p = \DeadlineBothP$ at both churn
+\DeadlineBothTwo{} and \DeadlineBothSix{} of calls, not detectably more than
+startup selection ($p = \DeadlineBothP$ at both churn
 rates; \DeadlineBothSame{} of 8 pairs identical at each).
 
 \textbf{Dependence on the deadline (exploratory).} The deadline was fixed
@@ -701,11 +701,12 @@ copying layers back to host memory makes about one call in
 \UpTransMissOneIn{} miss: the cost of changing does cause misses. Keeping a pinned host copy removes nearly
 all of those misses (Holm-adjusted $p = \PrimDemotionPadj$); switching with
 both corrections, which never refuses the tenant, then trades refusals for
-misses against startup selection at both churn rates (secondary, $p = \MinP$
-each), and, among the deadlines rescored (1.00 to 1.50 times the mid profile's
+misses against startup selection at the preset deadline and both churn rates
+(secondary, $p = \MinP$ each), and, among the deadlines rescored (1.00 to 1.50 times the mid profile's
 latency), serves both on more calls at both churn rates only with more slack
 (exploratory). Which layers move matters much less: a nested order moves the
-fewest layers but does not detectably change how many misses a change causes
+fewest layers but, at the preset deadline, does not detectably change how many
+misses a change causes
 (Holm-adjusted $p = \PrimPlacementPadj$ at the faster churn rate under copy
 back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results therefore recommend, in order: keep the host
 copy where host memory can hold it pinned; without one, prefer a
