@@ -411,8 +411,8 @@ RTX~5070~Ti (\FiftySeventyOne{} times, one order) agree in direction
 runtime-switching and deadline-aware arms, the arms that run both placements,
 we take each repetition's median inference time over calls not straight after
 a change. At $K=24$ nested placement makes this median slower in all 8
-repetitions, by \NestPriceSlowPct{} percent averaged over repetitions
-($p = \NestPriceSlowP$, secondary). At $K=16$ and $33$ the difference is not
+repetitions; averaged over repetitions, the medians differ by
+\NestPriceSlowPct{} percent ($p = \NestPriceSlowP$, secondary). At $K=16$ and $33$ the difference is not
 detectable ($p \ge \NestPriceMinP$); the largest is \NestPriceMaxPct{}
 percent.
 
@@ -505,7 +505,8 @@ calls per phase the difference is not detectable (\UpBothSix{} against
 \StartupBoth{}, $p = \UpBothSixP$, secondary; \UpBothSixFavour{} of 8 pairs
 favour startup selection).
 
-\textbf{At the preset deadline, the cost lies in copy-back demotion}
+\textbf{At the preset deadline and 2 calls per phase, the cost lies in
+copy-back demotion}
 (Table~\ref{tab:ablation}).
 Starting from the upstream mechanisms and changing only demotion cuts
 change-caused misses at 2 calls per phase from \UpTransMissTwo{} to
