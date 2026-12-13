@@ -33,6 +33,40 @@ def rank_biserial(a: list[float], b: list[float]) -> float:
     return (pos - neg) / (pos + neg)
 
 
+def by_pressure(records: list) -> dict:
+    """Records keyed by pressure level, then policy."""
+    by = defaultdict(dict)
+    for r in records:
+        by[r["pressure_gb"]][r["policy"]] = r
+    return by
+
+
+def summary(r: dict) -> dict:
+    """Completion, miss rate and latency of one arm at one pressure level."""
+    reps = r["reps"]
+    lats = [l for x in reps for l in x["latencies"]]
+    return {"completion": statistics.mean(x["completion_rate"] for x in reps),
+            "miss": statistics.mean(x["miss_rate"] for x in reps),
+            "mean": statistics.mean(lats) if lats else float("nan"),
+            "p95": sorted(lats)[int(0.95 * len(lats))] if lats else float("nan"),
+            "profile": r["profile_chosen"]["name"] if r["profile_chosen"] else "none"}
+
+
+def miss_test(s: dict, w: dict) -> dict:
+    """Paired miss-rate comparison, switching against static, by repetition.
+    W, p and rank-biserial are None when every paired difference is zero."""
+    a = [x["miss_rate"] for x in s["reps"]]
+    b = [x["miss_rate"] for x in w["reps"]]
+    n = min(len(a), len(b))
+    a, b = a[:n], b[:n]
+    diffs = [y - x for x, y in zip(a, b)]
+    out = {"n": n, "diffs": diffs, "W": None, "p": None, "rb": None}
+    if not all(d == 0 for d in diffs):
+        out["W"], out["p"] = wilcoxon(b, a)
+        out["rb"] = rank_biserial(b, a)
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--input", type=Path, default=Path(__file__).resolve().parents[2] / "data" / "switch_results_3090.json")
@@ -46,9 +80,7 @@ def main():
     deadline = records[0]["deadline_s"]
     print(f"Deadline: {deadline:.3f}s\n")
 
-    by = defaultdict(dict)
-    for r in records:
-        by[r["pressure_gb"]][r["policy"]] = r
+    by = by_pressure(records)
 
     print("=== Per pressure level ===")
     print(f"{'pressure':<11}{'policy':<12}{'profile':<10}{'completion':<13}"
@@ -58,15 +90,9 @@ def main():
             r = by[pressure].get(policy)
             if r is None:
                 continue
-            reps = r["reps"]
-            comp = statistics.mean(x["completion_rate"] for x in reps)
-            miss = statistics.mean(x["miss_rate"] for x in reps)
-            lats = [l for x in reps for l in x["latencies"]]
-            mean = statistics.mean(lats) if lats else float("nan")
-            p95 = (sorted(lats)[int(0.95 * len(lats))] if lats else float("nan"))
-            prof = r["profile_chosen"]["name"] if r["profile_chosen"] else "none"
-            print(f"{pressure:<11.1f}{policy:<12}{prof:<10}{comp:<13.2f}"
-                  f"{miss:<12.2f}{mean:<11.2f}{p95:.2f}")
+            m = summary(r)
+            print(f"{pressure:<11.1f}{policy:<12}{m['profile']:<10}{m['completion']:<13.2f}"
+                  f"{m['miss']:<12.2f}{m['mean']:<11.2f}{m['p95']:.2f}")
         print()
 
     print("=== Paired comparison per pressure level (miss rate, by repetition) ===")
@@ -75,24 +101,21 @@ def main():
         w = by[pressure].get("switching")
         if not s or not w:
             continue
-        a = [x["miss_rate"] for x in s["reps"]]
-        b = [x["miss_rate"] for x in w["reps"]]
-        n = min(len(a), len(b))
-        a, b = a[:n], b[:n]
-        diffs = [y - x for x, y in zip(a, b)]
-        if all(d == 0 for d in diffs):
+        try:
+            t = miss_test(s, w)
+        except Exception as e:
+            print(f"  {pressure:>5.1f}GB  n={min(len(s['reps']), len(w['reps']))}  "
+                  f"test unavailable: {e}")
+            continue
+        n, diffs = t["n"], t["diffs"]
+        if t["p"] is None:
             print(f"  {pressure:>5.1f}GB  n={n}  arms identical on every repetition; "
                   f"no test applied")
             continue
-        try:
-            stat, pval = wilcoxon(b, a)
-            eff = rank_biserial(b, a)
-            direction = "switching better" if statistics.mean(diffs) < 0 else "static better"
-            print(f"  {pressure:>5.1f}GB  n={n}  W={stat:.1f}  p={pval:.4f}  "
-                  f"rank-biserial={eff:+.3f}  mean diff={statistics.mean(diffs):+.3f} "
-                  f"({direction})")
-        except Exception as e:
-            print(f"  {pressure:>5.1f}GB  n={n}  test unavailable: {e}")
+        direction = "switching better" if statistics.mean(diffs) < 0 else "static better"
+        print(f"  {pressure:>5.1f}GB  n={n}  W={t['W']:.1f}  p={t['p']:.4f}  "
+              f"rank-biserial={t['rb']:+.3f}  mean diff={statistics.mean(diffs):+.3f} "
+              f"({direction})")
 
     print("\n=== Completion rate, which separates the arms where both miss ===")
     for pressure in sorted(by):

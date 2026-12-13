@@ -27,6 +27,10 @@ from pathlib import Path
 
 from scipy.stats import rankdata, wilcoxon
 
+# Deadlines, as multiples of the mid profile's latency, at which the recorded
+# calls are rescored.
+MULTS_ALL = (1.00, 1.05, 1.10, 1.15, 1.20, 1.30, 1.40, 1.50)
+
 
 def rank_biserial(a, b) -> float:
     """Matched-pairs rank-biserial correlation, ties given their mean rank."""
@@ -65,50 +69,155 @@ def arm_name(r) -> tuple:
     return a["policy"], a["placement"], a["demotion"], int(a["phase_calls"])
 
 
-def compare(label, rows, key, a, b):
-    """Paired comparison of arm a against arm b on `key`, over shared reps."""
+def paired(rows, key, a, b) -> dict | None:
+    """Paired comparison of arm a against arm b on `key`, over shared reps.
+
+    Returns the paired values, their means, the two-sided Wilcoxon p (None
+    when every pair is identical) and the rank-biserial correlation."""
     reps = sorted(set(rows[a]) & set(rows[b]))
     if not reps:
-        return
+        return None
     x = [rows[a][k][key] for k in reps]
     y = [rows[b][k][key] for k in reps]
     diffs = [u - v for u, v in zip(x, y)]
-    if all(v == 0 for v in diffs):
-        print(f"  {label:<52} identical in all {len(reps)} pairs")
+    out = {"n": len(reps), "x": x, "y": y, "diffs": diffs,
+           "mean_x": statistics.mean(x), "mean_y": statistics.mean(y),
+           "identical": all(v == 0 for v in diffs), "p": None, "rb": None}
+    if not out["identical"]:
+        out["p"] = wilcoxon(x, y, zero_method="wilcox").pvalue
+        out["rb"] = rank_biserial(x, y)
+    return out
+
+
+def compare(label, rows, key, a, b):
+    """Prints paired(); see there."""
+    c = paired(rows, key, a, b)
+    if c is None:
         return
-    p = wilcoxon(x, y, zero_method="wilcox").pvalue if any(diffs) else 1.0
-    print(f"  {label:<52} {statistics.mean(x):>8.3f} vs {statistics.mean(y):<8.3f} "
-          f"n={len(reps)} p={p:.4f} rb={rank_biserial(x, y):+.3f}")
+    if c["identical"]:
+        print(f"  {label:<52} identical in all {c['n']} pairs")
+        return
+    print(f"  {label:<52} {c['mean_x']:>8.3f} vs {c['mean_y']:<8.3f} "
+          f"n={c['n']} p={c['p']:.4f} rb={c['rb']:+.3f}")
+
+
+def load(path: Path) -> tuple[dict, list, dict]:
+    """The trace file, its runs, and per-run metrics by arm and repetition."""
+    data = json.loads(path.read_text())
+    rows = defaultdict(dict)  # arm -> rep -> metrics
+    for r in data["runs"]:
+        rows[arm_name(r)][r["rep"]] = per_run(r)
+    return data, data["runs"], rows
+
+
+def arm_means(m: list) -> dict:
+    """Means over one arm's repetitions, as the arm table prints them."""
+    mean = lambda k: statistics.mean(x[k] for x in m)  # noqa: E731
+    waits = [x["tenant_wait_s"] for x in m if x["tenant_wait_s"] is not None]
+    return {k: mean(k) for k in ("miss_rate", "transition_misses", "transition_s",
+                                 "refused_rate", "mean_latency_s", "both_served")} | {
+        "n": len(m), "tenant_wait_s": statistics.median(waits) if waits else float("nan"),
+        "oom": sum(x["oom"] for x in m)}
+
+
+def misses(r, d) -> int:
+    """Calls of run r that miss deadline d (a call that never ran misses)."""
+    return sum(c["total_s"] is None or c["total_s"] > d for c in r["calls"])
+
+
+def served(r, d) -> float:
+    """Share of run r's planned calls that met deadline d with the tenant admitted."""
+    return sum(c["total_s"] is not None and c["total_s"] <= d
+               and c["tenant_admitted"] for c in r["calls"]) / len(r["demands"])
+
+
+def rescored(runs, score, d) -> dict:
+    """score(run, d) by arm and repetition, in the shape paired() takes."""
+    at = defaultdict(dict)
+    for r in runs:
+        at[arm_name(r)][r["rep"]] = {"v": score(r, d)}
+    return at
+
+
+def price_of_nesting(runs) -> dict:
+    """Steady inference at equal K, nested against upstream placement.
+
+    A nested order fixes one priority order for every K, so at a given K it
+    may place layers worse than a rule free to choose per K. Runtime arms
+    only, calls straight after a change excluded; per repetition the median,
+    then paired by repetition."""
+    steady = defaultdict(lambda: defaultdict(list))  # (placement, k) -> rep -> times
+    for r in runs:
+        pol, pl, de, L = arm_name(r)
+        if pol != "runtime":
+            continue
+        for c in r["calls"]:
+            if c["inference_s"] is not None and not c["switched_from"]:
+                steady[(pl, c["k"])][r["rep"]].append(c["inference_s"])
+    out = {}
+    for k in sorted({k for _, k in steady}):
+        n, u = steady[("nested", k)], steady[("upstream", k)]
+        reps = sorted(set(n) & set(u))
+        if len(reps) < 2:
+            continue
+        x = [statistics.median(n[i]) for i in reps]
+        y = [statistics.median(u[i]) for i in reps]
+        out[k] = {"n": len(reps), "nested": statistics.mean(x), "upstream": statistics.mean(y),
+                  "pct": 100 * (statistics.mean(x) - statistics.mean(y)) / statistics.mean(y),
+                  "p": wilcoxon(x, y).pvalue if any(a != b for a, b in zip(x, y)) else 1.0}
+    return out
+
+
+def stretch_excess(runs) -> list:
+    """For every stretch of calls between residency changes, how far its median
+    inference sits above the median of all stretches at that clip and K.
+
+    A rebuild that lands on a slow prefetch stream stays slow until the next
+    rebuild, so it would show as a whole stretch running above that clip and
+    K's usual latency."""
+    stretches = []
+    for r in runs:
+        cur, key = [], None
+        for c in r["calls"]:
+            if c["inference_s"] is None:
+                continue
+            if c["switched_from"] or key is None or c["k"] != key[1]:
+                if cur:
+                    stretches.append((key, cur))
+                cur, key = [], (r["clip_id"], c["k"])
+                if c["switched_from"]:
+                    continue  # the call that carries the change is not steady
+            cur.append(c["inference_s"])
+        if cur:
+            stretches.append((key, cur))
+    pooled = defaultdict(list)
+    for key, times in stretches:
+        pooled[key] += times
+    return [statistics.median(t) / statistics.median(pooled[k]) - 1 for k, t in stretches]
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--input", type=Path, default=Path(__file__).resolve().parents[2] / "data" / "trace_results_3090.json")
     args = p.parse_args()
-    data = json.loads(args.input.read_text())
-    runs = data["runs"]
+    data, runs, rows = load(args.input)
     print(f"{len(runs)} runs on {data['meta'].get('gpu', 'unknown GPU')}, "
           f"deadline {runs[0]['deadline_s']:.2f}s\n")
-
-    rows = defaultdict(dict)  # arm -> rep -> metrics
     for r in runs:
         if r.get("error"):
             print(f"  run failed: {arm_name(r)} rep {r['rep']}: {r['error']}")
-        rows[arm_name(r)][r["rep"]] = per_run(r)
 
     print(f"{'policy':<15}{'placement':<10}{'demotion':<9}{'L':<4}{'n':<4}{'miss':<8}"
           f"{'from transitions':<18}{'transition s':<14}{'refused':<9}{'tenant wait s':<15}"
           f"{'mean s':<8}{'both':<7}{'OOM'}")
     for arm in sorted(rows):
-        m = list(rows[arm].values())
-        mean = lambda k: statistics.mean(x[k] for x in m)  # noqa: E731
-        waits = [x["tenant_wait_s"] for x in m if x["tenant_wait_s"] is not None]
-        print(f"{arm[0]:<15}{arm[1]:<10}{arm[2]:<9}{arm[3]:<4}{len(m):<4}"
-              f"{mean('miss_rate'):<8.3f}{mean('transition_misses'):<18.2f}"
-              f"{mean('transition_s'):<14.2f}{mean('refused_rate'):<9.3f}"
-              f"{(statistics.median(waits) if waits else float('nan')):<15.2f}"
-              f"{mean('mean_latency_s'):<8.2f}{mean('both_served'):<7.3f}"
-              f"{sum(x['oom'] for x in m)}")
+        a = arm_means(list(rows[arm].values()))
+        print(f"{arm[0]:<15}{arm[1]:<10}{arm[2]:<9}{arm[3]:<4}{a['n']:<4}"
+              f"{a['miss_rate']:<8.3f}{a['transition_misses']:<18.2f}"
+              f"{a['transition_s']:<14.2f}{a['refused_rate']:<9.3f}"
+              f"{a['tenant_wait_s']:<15.2f}"
+              f"{a['mean_latency_s']:<8.2f}{a['both_served']:<7.3f}"
+              f"{a['oom']}")
 
     churns = sorted({a[3] for a in rows})
     for L in churns:
@@ -179,7 +288,6 @@ def main() -> None:
     # residency changes cost.
     mid = runs[0]["deadline_s"] / 1.15
     mults = (1.05, 1.10, 1.15, 1.20, 1.30)
-    misses = lambda r, d: sum(c["total_s"] is None or c["total_s"] > d for c in r["calls"])  # noqa: E731
     print("\n=== Deadline sensitivity, runtime arms, misses per run ===")
     print(f"{'placement':<10}{'demotion':<9}{'L':<4}" + "".join(f"x{m:<7.2f}" for m in mults))
     for arm in sorted(a for a in rows if a[0] == "runtime"):
@@ -189,9 +297,7 @@ def main() -> None:
     # The same rescoring on the joint measure for every arm except the deadline
     # policy's, which consults the deadline. The deadline is what separates the
     # policies, so this shows the range over which the primary comparison holds.
-    mults_all = (1.00, 1.05, 1.10, 1.15, 1.20, 1.30, 1.40, 1.50)
-    served = lambda r, d: sum(c["total_s"] is not None and c["total_s"] <= d  # noqa: E731
-                              and c["tenant_admitted"] for c in r["calls"]) / len(r["demands"])
+    mults_all = MULTS_ALL
     print("\n=== Deadline sensitivity, all arms, fraction of calls with both served ===")
     print(f"{'policy':<15}{'placement':<10}{'demotion':<9}{'L':<4}"
           + "".join(f"x{m:<7.2f}" for m in mults_all))
@@ -203,44 +309,20 @@ def main() -> None:
     startup = next(a for a in rows if a[0] == "startup")
     for L in churns:
         for m in mults_all:
-            at = defaultdict(dict)
-            for r in runs:
-                at[arm_name(r)][r["rep"]] = {"b": served(r, mid * m)}
-            compare(f"x{m:.2f}, L={L}, both served, runtime nested clean vs startup", at, "b",
+            compare(f"x{m:.2f}, L={L}, both served, runtime nested clean vs startup",
+                    rescored(runs, served, mid * m), "v",
                     ("runtime", "nested", "clean", L), startup)
 
     for L in churns:
         for m in (1.05, 1.10):
-            tight = defaultdict(dict)
-            for r in runs:
-                tight[arm_name(r)][r["rep"]] = {"m": misses(r, mid * m)}
-            compare(f"x{m:.2f}, L={L}, nested vs evenly spaced, host copy", tight, "m",
+            compare(f"x{m:.2f}, L={L}, nested vs evenly spaced, host copy",
+                    rescored(runs, misses, mid * m), "v",
                     ("runtime", "nested", "clean", L), ("runtime", "upstream", "clean", L))
 
-    # The price of nesting: a nested order fixes one priority order for every
-    # K, so at a given K it may place layers worse than a rule free to choose
-    # per K. Steady-state inference at the same K, same rep, both placements,
-    # calls straight after a change excluded.
     print("\n=== Price of nesting: steady inference at equal K, nested vs upstream ===")
-    steady = defaultdict(lambda: defaultdict(list))  # (placement, k) -> rep -> times
-    for r in runs:
-        pol, pl, de, L = arm_name(r)
-        if pol != "runtime":
-            continue
-        for c in r["calls"]:
-            if c["inference_s"] is not None and not c["switched_from"]:
-                steady[(pl, c["k"])][r["rep"]].append(c["inference_s"])
-    for k in sorted({k for _, k in steady}):
-        n, u = steady[("nested", k)], steady[("upstream", k)]
-        reps = sorted(set(n) & set(u))
-        if len(reps) < 2:
-            continue
-        x = [statistics.median(n[i]) for i in reps]
-        y = [statistics.median(u[i]) for i in reps]
-        diff = 100 * (statistics.mean(x) - statistics.mean(y)) / statistics.mean(y)
-        p_ = wilcoxon(x, y).pvalue if any(a != b for a, b in zip(x, y)) else 1.0
-        print(f"  K={k:<4}nested {statistics.mean(x):.3f}s  upstream {statistics.mean(y):.3f}s  "
-              f"{diff:+.2f}%  n={len(reps)} p={p_:.4f}")
+    for k, v in price_of_nesting(runs).items():
+        print(f"  K={k:<4}nested {v['nested']:.3f}s  upstream {v['upstream']:.3f}s  "
+              f"{v['pct']:+.2f}%  n={v['n']} p={v['p']:.4f}")
 
     # Position check: a slower first-run arm would show here.
     pos = [(r["position"], per_run(r)["median_inference_s"]) for r in runs
@@ -252,29 +334,9 @@ def main() -> None:
             print(f"\nstatic_fast median inference when run first {statistics.mean(first):.3f}s, "
                   f"otherwise {statistics.mean(rest):.3f}s")
 
-    # Slow-pipeline check: a rebuild that lands on a slow prefetch stream
-    # stays slow until the next rebuild, so it would show as a whole stretch
-    # between residency changes running above that clip and K's usual latency.
-    stretches = []
-    for r in runs:
-        cur, key = [], None
-        for c in r["calls"]:
-            if c["inference_s"] is None:
-                continue
-            if c["switched_from"] or key is None or c["k"] != key[1]:
-                if cur:
-                    stretches.append((key, cur))
-                cur, key = [], (r["clip_id"], c["k"])
-                if c["switched_from"]:
-                    continue  # the call that carries the change is not steady
-            cur.append(c["inference_s"])
-        if cur:
-            stretches.append((key, cur))
-    pooled = defaultdict(list)
-    for key, times in stretches:
-        pooled[key] += times
-    excess = [statistics.median(t) / statistics.median(pooled[k]) - 1 for k, t in stretches]
-    print(f"\nStretches between residency changes: {len(stretches)}, "
+    # Slow-pipeline check, see stretch_excess().
+    excess = stretch_excess(runs)
+    print(f"\nStretches between residency changes: {len(excess)}, "
           f"{sum(e > 0.08 for e in excess)} more than 8% above their clip-and-K median, "
           f"largest {100 * max(excess):.2f}%")
 
