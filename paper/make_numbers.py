@@ -4,10 +4,10 @@ prints, recomputed from data/ each time it runs.
 Where an analysis script exists (experiments/trace, switching and placement),
 values come from the same functions it prints from, so the paper and that
 analysis cannot disagree; the other values are computed here directly from
-the logs. Every claim the text makes about a number (a direction, a
-quantifier such as "every" or "none", a bound such as "at most") is asserted
-here on unrounded values. A failed assert stops the run before numbers.tex is
-written.
+the logs. The claims the text makes about a number (a direction, a
+quantifier such as "every" or "none", a bound such as "at most", a
+significance threshold) are asserted here on unrounded values. A failed
+assert stops the run before numbers.tex is written.
 
 Bounds are printed rounded outward (lower bounds down, upper bounds up), so a
 printed bound holds for the unrounded value. Ranges of values are printed as
@@ -184,6 +184,19 @@ def design(out):
     assert abs(deadline - by["mid"]["latency_s"] * 1.15) < 1e-9
     assert by["fast"]["latency_s"] <= deadline and by["mid"]["latency_s"] <= deadline
     assert by["compact"]["latency_s"] > deadline
+    # only the fast profile is within 1.15 times its own latency
+    assert min(by["mid"]["latency_s"], by["compact"]["latency_s"]) > 1.15 * by["fast"]["latency_s"]
+    # one clip per repetition; two of six clips used twice
+    clip_of = {r["rep"]: r["clip_id"] for r in RUNS}
+    assert all(r["clip_id"] == clip_of[r["rep"]] for r in RUNS)
+    assert sorted(collections.Counter(clip_of.values()).values()) == [1, 1, 1, 1, 2, 2]
+    # static and startup arms never change residency
+    assert all(not c["switched_from"] for r in RUNS
+               if trace.arm_name(r)[0] in ("static_fast", "static_compact", "startup")
+               for c in r["calls"])
+    # switching never refuses the tenant
+    assert all(a["refused_rate"] == 0 for arm, a in ARMS.items()
+               if arm[0] in ("runtime", "deadline"))
 
 
 def primary(out):
@@ -213,6 +226,7 @@ def primary(out):
         rows.append(f"{label} & {fmt(c['mean_x'])} vs.\\ {fmt(c['mean_y'])} & "
                     f"{pval(c['p'])} & {pval(pa)} \\\\")
     put(out, "PrimRows", "\n".join(rows))
+    assert ALPHA * 0.9 < adj[0] < ALPHA  # the headline passes Holm narrowly
     out["_family"] = dict(zip([x[0] for x in fam], zip(cs, adj)))
 
 
@@ -235,6 +249,26 @@ def trace_main(out):
                 assert (not c["tenant_admitted"]) == (c["demand_gb"] == 11.0)
                 assert c["k"] == 24
     assert startup["both_served"] > max(fast["both_served"], compact["both_served"])
+    for s_ in (FAST, COMPACT):  # startup is the strongest static baseline
+        c_ = cmp("both_served", STARTUP, s_)
+        assert c_["mean_x"] > c_["mean_y"] and c_["p"] < ALPHA
+    assert compact["miss_rate"] > 0.9  # static compact misses almost every deadline
+    # the fast profile whenever the tenant is idle
+    assert all(c["k"] == 33 for r in RUNS if trace.arm_name(r)[:3] == ("runtime", "nested", "clean")
+               for c in r["calls"] if c["demand_gb"] == 0)
+    # Fig. 4 (repetition 0): demotions add seconds; a host copy leaves compact-profile peaks
+    rep0 = {trace.arm_name(r)[1:3]: r["calls"] for r in RUNS
+            if r["rep"] == 0 and trace.arm_name(r)[0] == "runtime" and trace.arm_name(r)[3] == 2}
+
+    def rise(cs):
+        return [c for p, c in zip(cs, cs[1:]) if c["demand_gb"] > p["demand_gb"]]
+    assert min(c["transition_s"] for c in rise(rep0["upstream", "copy"])) > 1
+    for pl in ("upstream", "nested"):
+        cs = rep0[pl, "clean"]
+        assert max(c["transition_s"] for c in rise(cs)) < 1
+        assert max(c["total_s"] for c in cs if c["k"] != 16) < \
+            min(c["total_s"] for c in cs if c["k"] == 16)
+        assert all(c["demand_gb"] == 11.0 for c in cs if c["k"] == 16)
 
     up2, up6 = ARMS[rt("upstream", "copy", 2)], ARMS[rt("upstream", "copy", 6)]
     best2, best6 = ARMS[rt("nested", "clean", 2)], ARMS[rt("nested", "clean", 6)]
@@ -280,6 +314,31 @@ def trace_main(out):
         assert missed == 93 and len(c11) == 96
         assert sum(not c["met_deadline"] for r in rs for c in r["calls"]) == missed  # every miss of these arms
     put(out, "CompactElevenMissed", missed)
+    # the one differing pair differs by the same number of calls at both rates
+    sizes = set()
+    for L in (2, 6):
+        diffs = [d for d in cmp("both_served", rt("nested", "clean", L), STARTUP)["diffs"] if d]
+        sizes.add(abs(calls(diffs[0])))
+    assert len(sizes) == 1
+    host = [c for r in RUNS if trace.arm_name(r)[:3] in (("runtime", "nested", "clean"),
+                                                        ("runtime", "upstream", "clean"))
+            for c in r["calls"]]
+    # with a host copy, every miss is a compact-profile call in an 11 GB phase
+    assert all(c["demand_gb"] == 11.0 and c["k"] == 16 for c in host if not c["met_deadline"])
+    all11 = [c for r in RUNS for c in r["calls"] if c["demand_gb"] == 11.0 and c["tenant_admitted"]]
+    # the compact profile misses almost every 11 GB call
+    assert all(c["k"] == 16 for c in all11)
+    assert sum(not c["met_deadline"] for c in all11) > 0.9 * len(all11)
+    for L in (2, 6):  # near a quarter and three quarters
+        for pl in ("nested", "upstream"):
+            a_ = ARMS[rt(pl, "clean", L)]
+            assert abs(a_["miss_rate"] - 0.25) < 0.01 and abs(a_["both_served"] - 0.75) < 0.01
+        # evenly spaced with a host copy trades refusals for misses as well
+        b_ = rt("upstream", "clean", L)
+        assert ARMS[b_]["refused_rate"] == 0
+        assert all(cmp(k_, b_, STARTUP)["p"] < ALPHA for k_ in ("miss_rate", "refused_rate"))
+        assert cmp("both_served", b_, STARTUP)["p"] >= ALPHA
+    assert abs(startup["both_served"] - 0.75) < 0.01
     put(out, "CompactElevenCalls", len(c11))
 
     names = [
@@ -325,6 +384,16 @@ def ablation(out):
     nd = cmp("transition_misses", rt("nested", "clean", 2), rt("nested", "copy", 2))
     assert nd["mean_x"] < nd["mean_y"] and nd["p"] < ALPHA
     put(out, "NestDemotionTwoP", pval(nd["p"]))
+    # copy back accounts for most change-caused misses
+    assert all(cells[pl, "clean", L]["transition_misses"] < cells[pl, "copy", L]["transition_misses"] / 2
+               for pl in ("upstream", "nested") for L in (2, 6))
+    # a host copy removes nearly all of them
+    assert cells["upstream", "clean", 2]["transition_misses"] <= \
+        0.1 * cells["upstream", "copy", 2]["transition_misses"]
+    # placement has no detectable effect in any cell
+    for de, L in product(("copy", "clean"), (2, 6)):
+        c = cmp("transition_misses", rt("nested", de, L), rt("upstream", de, L))
+        assert c["identical"] or c["p"] >= ALPHA, (de, L)
     pl = out["_family"]["Placement"][0]
     put(out, "PlaceDiffMin", signed(int(min(pl["diffs"]))))
     put(out, "PlaceDiffMax", signed(int(max(pl["diffs"]))))
@@ -391,6 +460,12 @@ def deadline_policy(out):
             assert all((a["demand_gb"] == 11.0) != (b["demand_gb"] == 11.0)
                        for a, b in zip(cs, cs[1:]) if a["k"] != b["k"])
     put(out, "DeadlineMissTwo", f(dl2["miss_rate"], 3))
+    for L in (2, 6):  # the deadline-aware policy changes less often
+        c = cmp("switches", rt("nested", "copy", L, "deadline"), rt("nested", "copy", L))
+        assert c["mean_x"] < c["mean_y"] and c["p"] < ALPHA
+    # it holds the mid profile when the tenant is idle
+    assert all(c["k"] == 24 for r in RUNS if trace.arm_name(r)[0] == "deadline"
+               for c in r["calls"] if c["demand_gb"] == 0)
     put(out, "DeadlineMissSix", f(dl6["miss_rate"], 3))
     put(out, "DeadlineLatTwo", f(dl2["mean_latency_s"]))
     put(out, "DeadlineLatSix", f(dl6["mean_latency_s"]))
@@ -449,6 +524,16 @@ def sensitivity(out):
     bs = statistics.mean(trace.served(r, mid * 1.50) for r in RUNS
                          if trace.arm_name(r) == rt("nested", "clean", 2))
     assert cs >= bs
+    for L in (2, 6):  # static compact catches up by 1.50 times at both rates
+        assert cs >= statistics.mean(trace.served(r, mid * 1.50) for r in RUNS
+                                     if trace.arm_name(r) == rt("nested", "clean", L))
+        for m in FINE:  # rescored, evenly spaced with a host copy behaves the same
+            c = trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
+                             rt("upstream", "clean", L), STARTUP)
+            if m <= 1.30:
+                assert c["identical"] or c["p"] >= ALPHA, (L, m)
+            if m >= 1.40:
+                assert c["p"] < ALPHA and c["mean_x"] > c["mean_y"], (L, m)
     # Switching with the upstream mechanisms against startup selection, at each
     # churn rate: fewer calls with both served on one range near the preset
     # deadline (p < 0.05 from 1.03 to 1.165 times at 2 calls per phase and from
@@ -503,6 +588,7 @@ def placement_trace(out):
     excess = trace.stretch_excess(RUNS)
     assert max(excess) < 0.09
     put(out, "StretchMaxPct", "9")
+    out["_stretch_max"] = max(excess)
 
 
 def characterization(out):
@@ -513,9 +599,14 @@ def characterization(out):
     slope = statistics.linear_regression(ks, lat).slope
     assert slope < 0
     put(out, "LatPerLayer", f(-slope))
+    assert statistics.correlation(ks, lat) ** 2 > 0.99  # latency falls almost linearly with K
     mk = sorted(int(k) for k in vram)
     mem = [vram[str(k)]["process_used_gb"] for k in mk]
     put(out, "MemPerLayer", f(statistics.linear_regression(mk, mem).slope))
+    fit = statistics.linear_regression(mk, mem)
+    assert fit.slope > 0  # memory in use rises with K
+    # the cap of 35 binds (K=0 memory estimated from the fit; the profiler's K=0 peak is not logged)
+    assert (RUNS[0]["total_gb"] - 1 - fit.intercept) / fit.slope > 35
     put(out, "FastLat", f(cal["33"]["mean_s"]))
     put(out, "CompactLat", f(cal["16"]["mean_s"]))
     put(out, "FastMem", f(vram["33"]["process_used_gb"]))
@@ -538,6 +629,9 @@ def characterization(out):
     assert len(med) == 6
     assert max(med, key=med.get).startswith("d497f01b")  # the calibration clip is the slowest
     assert d > max(med.values())  # a positive margin for every clip
+    # the slowest clip is the calibration clip
+    assert max(med, key=med.get) == \
+        json.loads((DATA / "calibration_3090.json").read_text())["clip_id"]
     put(out, "MarginMin", f(d - max(med.values())))
     put(out, "MarginMax", f(d - min(med.values())))
     inf = [c["inference_s"] for r in RUNS for c in r["calls"] if c["inference_s"] is not None]
@@ -565,6 +659,9 @@ def admission(out):
         # failures, so no paired test applies there.
         stopped = arms["static"]["error"] is not None
         assert stopped == (gb >= 7.0)
+        if stopped:  # static fast runs out of memory; startup picks mid at 7 GB, compact at 10 GB
+            assert arms["static"]["error"].startswith("OutOfMemoryError")
+            assert w["profile"] == {7.0: "mid", 10.0: "compact"}[gb]
         ptxt = "n/a" if stopped else "identical" if t["p"] is None else pval(t["p"])
         rows.append(f"{int(gb)}\\,GB & {f(s['completion'])} / {f(s['miss'])} & "
                     f"{f(w['completion'])} / {f(w['miss'])} & {ptxt} \\\\")
@@ -590,6 +687,9 @@ def admission(out):
         gains.append(100 * (before - after) / before)
         costs.append(sw[0]["transition_s"])
     assert len(gains) == 4 and min(gains) > 0
+    # four clips
+    assert len({r["clip_id"] for r in dyn
+                if r["policy"] == "adaptive" and r["placement"] == "nested"}) == 4
     put(out, "UpgradeGainMin", f(min(gains), 1))
     put(out, "UpgradeGainMax", f(max(gains), 1))
     put(out, "UpgradeCostMin", f(min(costs)))
@@ -608,6 +708,10 @@ def placement(out):
     ref = next(iter(moves.values()))
     assert all(m == ref for m in moves.values())  # matched paths: identical move counts
     assert ref[0] == (124, 8)
+    # every speedup above 1: the sessions agree in direction
+    assert all(v["x"] > 1 for d in matched.values() for v in bench_analyze.speedups(d).values())
+    # the RTX 5070 Ti run used at most 14 resident layers
+    assert max(int(k) for k in runs["placement_bench_5070ti.json"]["latency"]) == 14
     put(out, "EvenMovesStepOne", ref[0][0])
     put(out, "MovesRowEven", " & ".join(str(m[0]) for m in ref))
     put(out, "MovesRowNest", " & ".join(str(m[1]) for m in ref))
@@ -659,6 +763,10 @@ def placement(out):
     put(out, "SpeedupOneNestSD", f(stats["nested"][0][1]))
     twelve = [m for o in stats.values() for m, _ in o[-1:]]
     put(out, "SpeedupTwelveMin", f(min(twelve)))
+    # the speedup falls from a single level to twelve
+    assert max(twelve) < min(o[0][0] for o in stats.values())
+    # every speedup above 1: the sessions agree in direction
+    assert all(x > 1 for v in by_order.values() for run in v for x in run)
     put(out, "SpeedupTwelveMax", f(max(twelve)))
     steps = list(bench_analyze.speedups(json.loads(sessions[0].read_text())))
     rows = []
@@ -682,6 +790,8 @@ def demotion(out):
     per_demote = [statistics.mean(row["cells"][:2]) / de for (pr, de), row in table.items() if de]
     per_promote = [statistics.mean(row["cells"][:2]) / pr for (pr, de), row in table.items() if pr]
     put(out, "DemoteCopyPerLayer", f"{f(min(per_demote))} to {f(max(per_demote))}")
+    # copy-back demotion costs more per layer than promotion
+    assert min(per_demote) > max(per_promote)
     put(out, "PromotePerLayer", f"{f(min(per_promote))} to {f(max(per_promote))}")
     # promotion: copy back slower than with a host copy in every size and order
     slower = []
@@ -740,6 +850,7 @@ def contention(out):
     put(out, "StreamAdded", f(streaming))
     fast, slow = lv["33"]["contention_s"][1::2], lv["16"]["contention_s"][1::2]  # fully contended
     assert max(fast) < min(slow)
+    assert max(fast) < min(lv["24"]["contention_s"][1::2])  # under contention K=33 also beats K=24
     put(out, "ContFastMin", f(min(fast)))
     put(out, "ContFastMax", f(max(fast)))
     put(out, "ContSlowMin", f(min(slow)))
@@ -753,6 +864,8 @@ def contention(out):
     assert all(r["profile_chosen"]["name"] == "fast" for r in bnd + idle)
     assert len({r["free_gb_at_start"] for r in bnd}) == 1 and len({r["free_gb_at_start"] for r in idle}) == 1
     put(out, "ContFreeGB", f(bnd[0]["free_gb_at_start"]))
+    # contention barely moves free memory
+    assert 0 < idle[0]["free_gb_at_start"] - bnd[0]["free_gb_at_start"] < 0.25
     put(out, "NoContFreeGB", f(idle[0]["free_gb_at_start"]))
 
 
@@ -778,6 +891,7 @@ def negative(out):
         s, b = sl[k]["sequential"]["clips"], sl[k]["bisection"]["clips"]
         return statistics.mean(100 * (s[c]["mean"] - b[c]["mean"]) / b[c]["mean"] for c in s)
     assert min(cost("16"), cost("24")) > 0  # sequential is slower at both levels
+    assert cost("16") < cost("24")  # printed as K=16 then K=24
     put(out, "SeqCostMin", f(min(cost("16"), cost("24"))))
     put(out, "SeqCostMax", f(max(cost("16"), cost("24"))))
 
@@ -797,6 +911,8 @@ def negative(out):
                 excess.append(100 * (m / base - 1))
     assert (slow, total) == (14, 50)
     put(out, "RebuildSlow", slow)
+    # the largest stretch is below the smallest rebuild penalty
+    assert 100 * out["_stretch_max"] < min(excess)
     put(out, "RebuildTotal", total)
     put(out, "RebuildSlowMin", f(min(excess), 0))
     put(out, "RebuildSlowMax", f(max(excess), 0))
@@ -829,6 +945,9 @@ def provenance(out):
                  "compute_boundary_results_3090.json"):
         assert used in no_meta
     put(out, "NoHostCount", "Ten")
+    # every other file records its GPU
+    assert all("gpu" in json.loads(p.read_text())["meta"]
+               for p in DATA.glob("*.json") if p.name not in no_meta)
     # The trace host recorded its hardware in the trace log's meta.
     meta = json.loads((DATA / "trace_results_3090.json").read_text())["meta"]
     # The paper prints "PCIe 3.0 x16" for it; a log from another GPU or link would fail here.
