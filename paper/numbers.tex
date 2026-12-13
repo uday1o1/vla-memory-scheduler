@@ -6,11 +6,9 @@ nested & host copy & 0 / 0.375 & 3.3 / 10.6 & 0.40 / 0.36 \\}
 \newcommand{\AdmDeadline}{14.16}
 \newcommand{\AdmRows}{0\,GB & 1.00 / 0.00 & 1.00 / 0.00 & identical \\
 4\,GB & 1.00 / 0.00 & 1.00 / 0.00 & identical \\
-7\,GB & 0.00 / 1.00 & 1.00 / 0.00 & 0.0078 \\
-10\,GB & 0.00 / 1.00 & 1.00 / 0.75 & 0.50 \\}
-\newcommand{\AdmTenDiffering}{2}
+7\,GB & 0.00 / 1.00 & 1.00 / 0.00 & n/a \\
+10\,GB & 0.00 / 1.00 & 1.00 / 0.75 & n/a \\}
 \newcommand{\AdmTenMiss}{0.75}
-\newcommand{\AdmTenP}{0.50}
 \newcommand{\BestBothTwo}{0.758}
 \newcommand{\BestBothTwoDiff}{3}
 \newcommand{\BestBothTwoSame}{7}
@@ -31,15 +29,17 @@ nested & host copy & 0 / 0.375 & 3.3 / 10.6 & 0.40 / 0.36 \\}
 \newcommand{\ContAddThirtyThree}{3.77}
 \newcommand{\ContAddTwentyFour}{3.43}
 \newcommand{\ContFastMax}{7.71}
-\newcommand{\ContFastMin}{4.41}
+\newcommand{\ContFastMin}{7.57}
 \newcommand{\ContFreeGB}{22.77}
 \newcommand{\ContGapMax}{3.28}
 \newcommand{\ContGapMin}{1.72}
 \newcommand{\ContRemoved}{0.95}
 \newcommand{\ContSlowMax}{11.51}
-\newcommand{\ContSlowMin}{9.23}
+\newcommand{\ContSlowMin}{10.99}
+\newcommand{\CopyAllMisses}{96}
 \newcommand{\CopyChangeMax}{7.51}
 \newcommand{\CopyChangeMin}{0.43}
+\newcommand{\CopyMidMisses}{87}
 \newcommand{\CorrectPairs}{9}
 \newcommand{\Deadline}{13.80}
 \newcommand{\DeadlineBothP}{0.50}
@@ -72,6 +72,10 @@ static compact ($K{=}16$) & 6 & 0.940 & 0.000 & 0.060 & 15.47 \\
 startup selection & 6 & 0.000 & 0.250 & 0.750 & 11.34 \\
 switching, upstream mech. & 2 & 0.349 & 0.000 & 0.651 & 11.93 \\
  & 6 & 0.263 & 0.000 & 0.737 & 11.04 \\
+switching, nested, copy back & 2 & 0.315 & 0.000 & 0.685 & 11.63 \\
+ & 6 & 0.260 & 0.000 & 0.740 & 10.96 \\
+switching, evenly sp., host copy & 2 & 0.245 & 0.000 & 0.755 & 10.89 \\
+ & 6 & 0.242 & 0.000 & 0.758 & 10.73 \\
 switching, both corrections & 2 & 0.242 & 0.000 & 0.758 & 10.89 \\
  & 6 & 0.242 & 0.000 & 0.758 & 10.72 \\
 deadline-aware, nested & 2 & 0.232 & 0.000 & 0.768 & 12.78 \\
@@ -112,18 +116,21 @@ deadline-aware, evenly sp. & 2 & 0.271 & 0.000 & 0.729 & 13.13 \\
 \newcommand{\PrimPlacementPadj}{0.56}
 \newcommand{\PrimRows}{both served: upstream mechanisms vs.\ startup & 0.651 vs.\ 0.750 & 0.016 & 0.047 \\
 both served: both corrections vs.\ startup & 0.758 vs.\ 0.750 & 1.00 & 1.00 \\
-change-caused misses: host copy vs.\ copy back & 0.25 vs.\ 5.375 & 0.0078 & 0.039 \\
-change-caused misses: nested vs.\ evenly spaced & 4.375 vs.\ 5.375 & 0.28 & 0.56 \\
-misses: deadline-aware vs.\ runtime & 0.232 vs.\ 0.315 & 0.0078 & 0.039 \\}
+change-caused misses: host copy vs.\ copy back (evenly spaced) & 0.25 vs.\ 5.375 & 0.0078 & 0.039 \\
+change-caused misses: nested vs.\ evenly spaced (copy back) & 4.375 vs.\ 5.375 & 0.28 & 0.56 \\
+misses: deadline-aware vs.\ switching (nested, copy back) & 0.232 vs.\ 0.315 & 0.0078 & 0.039 \\}
 \newcommand{\PrimUpBothP}{0.016}
 \newcommand{\PrimUpBothPadj}{0.047}
 \newcommand{\PromotePerLayer}{0.04 to 0.05}
+\newcommand{\PromoteSlowMax}{4}
+\newcommand{\PromoteSlowMin}{1}
 \newcommand{\RebuildFourNinetySpan}{0.22}
 \newcommand{\RebuildSlow}{14}
 \newcommand{\RebuildSlowMax}{13}
 \newcommand{\RebuildSlowMin}{11}
 \newcommand{\RebuildTotal}{50}
 \newcommand{\SensFourtyP}{0.031}
+\newcommand{\SensNullMaxPairs}{5}
 \newcommand{\SensNullMinP}{0.0625}
 \newcommand{\SeqCostMax}{2.25}
 \newcommand{\SeqCostMin}{1.99}
@@ -156,9 +163,13 @@ misses: deadline-aware vs.\ runtime & 0.232 vs.\ 0.315 & 0.0078 & 0.039 \\}
 \newcommand{\UpBothSixFavour}{6}
 \newcommand{\UpBothSixP}{0.28}
 \newcommand{\UpBothTwo}{0.651}
+\newcommand{\UpLoseHi}{1.16}
+\newcommand{\UpLoseLo}{1.03}
 \newcommand{\UpMissTwo}{0.349}
 \newcommand{\UpTransMissOneIn}{nine}
 \newcommand{\UpTransMissTwo}{5.375}
+\newcommand{\UpWinFrom}{1.38}
+\newcommand{\UpWinPMax}{0.031}
 \newcommand{\UpgradeCostMax}{0.60}
 \newcommand{\UpgradeCostMin}{0.59}
 \newcommand{\UpgradeGainMax}{58.8}

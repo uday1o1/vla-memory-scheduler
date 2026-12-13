@@ -154,6 +154,9 @@ def design(out):
     assert all(r.get("error") is None for r in RUNS)
     assert sum(a["oom"] for a in ARMS.values()) == 0  # "No trace run ran out of memory"
     assert sum("rerun_of_error" in r for r in RUNS) == 3  # three runs repeated in place
+    # Both churn rates put the same number of calls at each demand level.
+    assert all(sorted(collections.Counter(c["demand_gb"] for c in r["calls"]).items())
+               == [(0.0, 18), (8.0, 18), (11.0, 12)] for r in RUNS)
 
     # Smallest attainable p with eight pairs, and how many differing pairs
     # p < 0.05 needs: k differing pairs, distinct magnitudes, all one sign.
@@ -190,11 +193,11 @@ def primary(out):
          rt("upstream", "copy", 2), STARTUP, "fewer"),
         ("BestBoth", "both served: both corrections vs.\\ startup", "both_served",
          rt("nested", "clean", 2), STARTUP, "none"),
-        ("Demotion", "change-caused misses: host copy vs.\\ copy back", "transition_misses",
+        ("Demotion", "change-caused misses: host copy vs.\\ copy back (evenly spaced)", "transition_misses",
          rt("upstream", "clean", 2), rt("upstream", "copy", 2), "fewer"),
-        ("Placement", "change-caused misses: nested vs.\\ evenly spaced", "transition_misses",
+        ("Placement", "change-caused misses: nested vs.\\ evenly spaced (copy back)", "transition_misses",
          rt("nested", "copy", 2), rt("upstream", "copy", 2), "none"),
-        ("Deadline", "misses: deadline-aware vs.\\ runtime", "miss_rate",
+        ("Deadline", "misses: deadline-aware vs.\\ switching (nested, copy back)", "miss_rate",
          rt("nested", "copy", 2, "deadline"), rt("nested", "copy", 2), "fewer"),
     ]
     cs = [cmp(key, a, b) for _, _, key, a, b, _ in fam]
@@ -284,6 +287,10 @@ def trace_main(out):
         (STARTUP, "startup selection"),
         (rt("upstream", "copy", 2), "switching, upstream mech."),
         (rt("upstream", "copy", 6), ""),
+        (rt("nested", "copy", 2), "switching, nested, copy back"),
+        (rt("nested", "copy", 6), ""),
+        (rt("upstream", "clean", 2), "switching, evenly sp., host copy"),
+        (rt("upstream", "clean", 6), ""),
         (rt("nested", "clean", 2), "switching, both corrections"),
         (rt("nested", "clean", 6), ""),
         (rt("nested", "copy", 2, "deadline"), "deadline-aware, nested"),
@@ -291,6 +298,7 @@ def trace_main(out):
         (rt("upstream", "copy", 2, "deadline"), "deadline-aware, evenly sp."),
         (rt("upstream", "copy", 6, "deadline"), ""),
     ]
+    assert len(names) == len(ARMS)
     rows = []
     for arm, label in names:
         a = ARMS[arm]
@@ -367,10 +375,21 @@ def ablation(out):
                for c in r["calls"] if c["inference_s"] is not None and c["inference_s"] <= d < c["total_s"])
     assert max(margins) < 0.1
     put(out, "CleanMissMargin", "0.1")
+    copy_k = [c["k"] for r in RUNS if trace.arm_name(r)[0] == "runtime" and trace.arm_name(r)[2] == "copy"
+              for c in r["calls"] if c["inference_s"] is not None and c["inference_s"] <= d < c["total_s"]]
+    put(out, "CopyMidMisses", sum(k == 24 for k in copy_k))
+    put(out, "CopyAllMisses", len(copy_k))
+    assert sum(k == 24 for k in copy_k) > len(copy_k) / 2  # most fell on mid-profile calls
 
 
 def deadline_policy(out):
     dl2, dl6 = ARMS[rt("nested", "copy", 2, "deadline")], ARMS[rt("nested", "copy", 6, "deadline")]
+    # It changes residency only on entering and leaving the 11 GB phases.
+    for r in RUNS:
+        if trace.arm_name(r)[0] == "deadline":
+            cs = r["calls"]
+            assert all((a["demand_gb"] == 11.0) != (b["demand_gb"] == 11.0)
+                       for a, b in zip(cs, cs[1:]) if a["k"] != b["k"])
     put(out, "DeadlineMissTwo", f(dl2["miss_rate"], 3))
     put(out, "DeadlineMissSix", f(dl6["miss_rate"], 3))
     put(out, "DeadlineLatTwo", f(dl2["mean_latency_s"]))
@@ -407,7 +426,7 @@ FINE = [round(1.0 + i * 0.005, 3) for i in range(101)]
 def sensitivity(out):
     """Rescoring at other deadlines (exploratory)."""
     mid = RUNS[0]["deadline_s"] / 1.15
-    nulls, at140 = [], set()
+    nulls, nulls_pairs, at140 = [], [], set()
     for L in (2, 6):
         for m in FINE:
             c = trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
@@ -416,11 +435,13 @@ def sensitivity(out):
                 assert c["identical"] or c["p"] >= ALPHA, (L, m)
                 if not c["identical"]:
                     nulls.append(c["p"])
+                    nulls_pairs.append(sum(d != 0 for d in c["diffs"]))
             if m >= 1.40:
                 assert c["p"] < ALPHA and c["mean_x"] > c["mean_y"], (L, m)
             if m == 1.40:
                 at140.add(pval(c["p"]))
     put(out, "SensNullMinP", lo(min(nulls), 4))
+    put(out, "SensNullMaxPairs", max(nulls_pairs))
     assert len(at140) == 1
     put(out, "SensFourtyP", at140.pop())
     # static compact catches up by 1.50 times
@@ -428,6 +449,34 @@ def sensitivity(out):
     bs = statistics.mean(trace.served(r, mid * 1.50) for r in RUNS
                          if trace.arm_name(r) == rt("nested", "clean", 2))
     assert cs >= bs
+    # Switching with the upstream mechanisms against startup selection: fewer
+    # calls with both served only near the preset deadline (at 2 calls per
+    # phase, p < 0.05 from 1.03 to 1.165 times), more from 1.375 times at both
+    # churn rates.
+    def up(L, m):
+        return trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
+                            rt("upstream", "copy", L), STARTUP)
+    lose = [m for m in FINE if up(2, m)["p"] is not None and up(2, m)["p"] < ALPHA
+            and up(2, m)["mean_x"] < up(2, m)["mean_y"]]
+    assert lose == [m for m in FINE if min(lose) <= m <= max(lose)]  # one contiguous range
+    assert min(lose) <= 1.15 <= max(lose)
+    put(out, "UpLoseLo", hi(min(lose)))
+    put(out, "UpLoseHi", lo(max(lose)))
+    win_from = 1.375
+    wins = []
+    for L in (2, 6):
+        for m in FINE:
+            c = up(L, m)
+            if m >= win_from:
+                assert c["p"] < ALPHA and c["mean_x"] > c["mean_y"], (L, m)
+                wins.append(c["p"])
+            elif not c["identical"] and c["p"] < ALPHA:
+                # any other detectable difference is a loss near the preset
+                # deadline or a win just below win_from
+                assert (c["mean_x"] < c["mean_y"] and 1.0 < m < 1.2) or \
+                    (c["mean_x"] > c["mean_y"] and m >= 1.35), (L, m)
+    put(out, "UpWinFrom", hi(win_from))
+    put(out, "UpWinPMax", pval(max(wins)))
     # host-copy arms never miss more than the copy-back arm with the same placement
     for L, pl, m in product((2, 6), ("nested", "upstream"), FINE):
         mean_m = lambda de: statistics.mean(trace.misses(r, mid * m) for r in RUNS  # noqa: E731
@@ -502,18 +551,20 @@ def admission(out):
     for gb, arms in sorted(by.items()):
         s, w = switching.summary(arms["static"]), switching.summary(arms["switching"])
         t = switching.miss_test(arms["static"], arms["switching"])
-        ptxt = "identical" if t["p"] is None else pval(t["p"])
+        # At 7 and 10 GB static fast fails on its first call or at load; its
+        # process stops and the worker counts the remaining repetitions as
+        # failures, so no paired test applies there.
+        stopped = arms["static"]["error"] is not None
+        assert stopped == (gb >= 7.0)
+        ptxt = "n/a" if stopped else "identical" if t["p"] is None else pval(t["p"])
         rows.append(f"{int(gb)}\\,GB & {f(s['completion'])} / {f(s['miss'])} & "
                     f"{f(w['completion'])} / {f(w['miss'])} & {ptxt} \\\\")
         if gb == 7.0:
-            assert arms["static"]["loaded"] and t["p"] == out["_pmin"]
+            assert arms["static"]["loaded"]
             assert s["completion"] == 0 and w["completion"] == 1 and w["miss"] == 0
         if gb == 10.0:
             assert not arms["static"]["loaded"] and s["completion"] == 0 and w["completion"] == 1
-            assert t["p"] >= ALPHA
             put(out, "AdmTenMiss", f(w["miss"]))
-            put(out, "AdmTenP", pval(t["p"]))
-            put(out, "AdmTenDiffering", sum(x != 0 for x in t["diffs"]))
     put(out, "AdmRows", "\n".join(rows))
 
     # Upgrading mid-run, nested placement: median call time before and after.
@@ -623,11 +674,16 @@ def demotion(out):
     per_promote = [statistics.mean(row["cells"][:2]) / pr for (pr, de), row in table.items() if pr]
     put(out, "DemoteCopyPerLayer", f"{f(min(per_demote))} to {f(max(per_demote))}")
     put(out, "PromotePerLayer", f"{f(min(per_promote))} to {f(max(per_promote))}")
-    # promotion costs the same either way: within 5 percent between mechanisms
+    # promotion: copy back slower than with a host copy in every size and order
+    slower = []
     for (pr, de), row in table.items():
         if pr:
             c = row["cells"]
-            assert abs(statistics.mean(c[:2]) / statistics.mean(c[2:]) - 1) < 0.05
+            slower += [100 * (c[0] / c[2] - 1), 100 * (c[1] / c[3] - 1),
+                       100 * (statistics.mean(c[:2]) / statistics.mean(c[2:]) - 1)]
+    assert min(slower) > 0
+    put(out, "PromoteSlowMin", lo(min(slower), 0))
+    put(out, "PromoteSlowMax", hi(max(slower), 0))
     for r in runs.values():
         assert r["max_abs_diff_across_k"] == 0
         # four measured cycles of six changes each; eviction.py discards one before them
@@ -665,7 +721,7 @@ def contention(out):
     assert streaming > removed
     put(out, "ContRemoved", f(removed))
     put(out, "StreamAdded", f(streaming))
-    fast, slow = lv["33"]["contention_s"], lv["16"]["contention_s"]
+    fast, slow = lv["33"]["contention_s"][1::2], lv["16"]["contention_s"][1::2]  # fully contended
     assert max(fast) < min(slow)
     put(out, "ContFastMin", f(min(fast)))
     put(out, "ContFastMax", f(max(fast)))

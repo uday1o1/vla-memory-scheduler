@@ -8,10 +8,10 @@
 
 ## In brief
 
-- **Problem.** NVIDIA's Alpamayo-R1-10B driving model, 22GB of weights, does not fit in the 12 to 16GB of widely available GPUs, so `oom-free-alpamayo`, the published system this project builds on (called upstream below), keeps some of its 36 language-model layers on the GPU and streams the rest from host memory on every call. How many layers stay on the GPU, the residency level K, is fixed once, offline. When a second process on the same GPU (a tenant) needs memory, a fixed K either refuses the tenant or, if chosen small enough for it, runs slowly all the time.
+- **Problem.** NVIDIA's Alpamayo-R1-10B driving model has 22GB of weights. `oom-free-alpamayo`, the published system this project builds on (called upstream below), runs it on GPUs with 12 and 16GB of memory: it keeps some of its 36 language-model layers on the GPU and streams the rest from host memory on every call. How many layers stay on the GPU, the residency level K, is fixed once, offline. When a second process on the same GPU (a tenant) needs memory, a fixed K either refuses the tenant or, if chosen small enough for it, runs slowly all the time.
 - **Question.** Does switching at runtime among three pre-measured residency levels serve both the model and a tenant whose memory demand changes better than a static choice, and does the cost of changing residency cause deadline misses that a static choice avoids?
-- **Main result.** In 120 runs of 48 calls on an RTX 3090, every static choice fails one party: the upstream choice refuses the tenant on 0.625 of calls and the smallest level misses 0.940 of deadlines. Built from the upstream system's own mechanisms, switching serves both parties (deadline met and tenant admitted) on fewer calls than choosing once at startup, 0.651 against 0.750 (Holm-adjusted p=0.047), because residency changes cause 5.375 misses per 48-call run. Keeping a pinned host copy of the layers cuts those to 0.25 per run (Holm-adjusted p=0.039), whereas nested placement, which provably moves the fewest layers, does not detectably reduce them. With both corrections switching never refuses the tenant and serves both on 0.758 of calls, not detectably different from startup selection: it trades refusals for misses.
-- **Reproduce without a GPU.** `pip install -r requirements.txt`, then `python experiments/trace/analyze.py` recomputes the primary experiment's tables and tests from the experiment logs in `data/`, and `bash paper/build.sh` regenerates every number and figure in the paper and the paper itself.
+- **Main result.** In 120 runs of 48 calls on an RTX 3090, every static choice fails one party: the upstream choice refuses the tenant on 0.625 of calls and the smallest level misses 0.940 of deadlines. Built from the upstream system's own mechanisms, switching at 2 calls per phase serves both parties (deadline met and tenant admitted) at the preset deadline on fewer calls than choosing once at startup, 0.651 against 0.750 (Holm-adjusted p=0.047), because residency changes cause 5.375 misses per 48-call run; at 6 calls per phase the difference is not detectable, and with more slack in the deadline the order reverses. Keeping a pinned host copy of the layers cuts those to 0.25 per run (Holm-adjusted p=0.039), whereas nested placement, which provably moves the fewest layers, does not detectably reduce them. Switching never refuses the tenant; with both corrections it serves both on 0.758 of calls, not detectably different from startup selection: it trades refusals for misses.
+- **Reproduce without a GPU.** `pip install -r requirements.txt`, then `python experiments/trace/analyze.py` recomputes the primary experiment's tables and its unadjusted tests from the experiment logs in `data/` (the Holm adjustment of Table I is applied in `paper/make_numbers.py`), and `bash paper/build.sh` regenerates every number and figure in the paper and the paper itself.
 
 ![Tenant demand and per-call latency for one repetition](figures/trace_timeline_L2.svg)
 
@@ -19,7 +19,7 @@ One repetition at 2 calls per phase: the tenant's demand (top) and each call's l
 
 ## Paper
 
-`paper/main.pdf` is the paper, in IEEE conference format. Every number in it is a macro that `paper/make_numbers.py` computes from the experiment logs in `data/`, with assertions on each claim the text makes about it (a count, a direction, a significance threshold), so a changed log fails the build instead of leaving a stale number. `paper/check_paper.py` then refuses a number typed into the text, a raster image, an unembedded font or an undefined reference.
+`paper/main.pdf` is the paper, in IEEE conference format. Every result number in it is a macro that `paper/make_numbers.py` computes from the experiment logs in `data/`, with assertions on most claims the text makes about them (a count, a direction, a significance threshold), so a changed log regenerates the number and fails the build where it breaks an asserted claim. `paper/check_paper.py` then refuses a number typed into the text unless it is an allow-listed design or setup constant, a raster image, an unembedded font or an undefined reference.
 
 ```
 bash paper/build.sh            # numbers, figures, PDF, checks (needs tectonic and poppler)
@@ -31,15 +31,15 @@ bash paper/build.sh --final    # also refuses pending values and an unset video 
 | Fig. 1 | system architecture | `paper/figures/architecture.tex` (TikZ) | none |
 | Table I | primary family of five comparisons, Holm-corrected | `paper/make_numbers.py`, using `experiments/trace/analyze.py` | `trace_results_3090.json` |
 | Fig. 2 | latency and GPU memory by residency level | `experiments/characterize/plot.py` | `calibration_3090.json`, `vram_per_k_3090.json`, `profiles_3090.json` |
-| Table II | pressure held before launch | `experiments/switching/analyze.py` | `switch_results_3090.json` |
-| Table III, Fig. 3a | transition cost, nested against evenly spaced placement | `experiments/placement/bench_analyze.py`, `experiments/placement/plot.py` | `transition_sessions_3090/`; single sessions `placement_bench_3090new_*.json`, `placement_bench_4090_k14*.json`, `placement_bench_5070ti.json` |
+| Table II | pressure held before launch | `paper/make_numbers.py`, using `experiments/switching/analyze.py` | `switch_results_3090.json` |
+| Table III, Fig. 3a | transition cost, nested against evenly spaced placement | `paper/make_numbers.py` (Table III) and `experiments/placement/plot.py` (Fig. 3a), both using `experiments/placement/bench_analyze.py` | `transition_sessions_3090/`; single sessions `placement_bench_3090new_*.json`, `placement_bench_4090_k14*.json`, `placement_bench_5070ti.json` |
 | Fig. 3b | demotion, copy back against a host copy | `experiments/placement/eviction_analyze.py`, `experiments/placement/plot.py` | `eviction_*_3090.json` |
-| Table IV | every policy at the preset deadline | `experiments/trace/analyze.py` | `trace_results_3090.json` |
+| Table IV | every policy at the preset deadline | `paper/make_numbers.py`, using `experiments/trace/analyze.py` | `trace_results_3090.json` |
 | Fig. 4 | one repetition, call by call | `experiments/trace/plot.py` | `trace_results_3090.json` |
-| Table V | two-by-two ablation of the residency change | `experiments/trace/analyze.py` | `trace_results_3090.json` |
+| Table V | two-by-two ablation of the residency change | `paper/make_numbers.py`, using `experiments/trace/analyze.py` | `trace_results_3090.json` |
 | Fig. 5 | rescoring against other deadlines | `experiments/trace/plot.py`, `experiments/trace/analyze.py` | `trace_results_3090.json` |
-| Sections IV-C, IV-D | upgrading mid-run; output equivalence | `paper/make_numbers.py` | `dynamic_results_3090.json`; `placement_correctness_3090.json` |
-| Section V | compute contention, the nested order, pipeline rebuilds | `paper/make_numbers.py`, `experiments/placement/theory.py` | `compute_interaction_3090.json`; `spread_latency_4090.json`; `rebuild_only_3090.json`, `buffer_placement2_3090.json`, `stream_identity_3090.json`, `iso_events_3090.json`, `rebuild_4090.json` |
+| Sections IV-C, IV-D | upgrading mid-run; output equivalence; steady latency at equal K | `paper/make_numbers.py` | `dynamic_results_3090.json`; `placement_correctness_3090.json`; `trace_results_3090.json` |
+| Section V | failure modes, compute contention, the nested order, pipeline rebuilds | `paper/make_numbers.py`, using `scheduler/placement.py` and `experiments/placement/baselines.py` | `trace_results_3090.json`; `compute_interaction_3090.json`, `compute_boundary_results_3090.json`, `switch_results_3090.json`; `spread_latency_4090.json`; `rebuild_only_3090.json`, `buffer_placement2_3090.json`, `stream_identity_3090.json`, `iso_events_3090.json`, `rebuild_4090.json` |
 
 ## Terms
 
@@ -91,12 +91,14 @@ experiments/
   probes/                   bounded investigations that settled a design question
 
 paper/                      the paper: main.tex, refs.bib, the TikZ diagram, make_numbers.py, build.sh
-data/                       experiment logs, one JSON per run, named with the GPU it ran on;
+data/                       experiment logs, one JSON per experiment invocation (the trace file holds
+                            all 120 runs), named with the GPU it ran on;
                             transition_sessions_3090/ holds the six fresh-process transition runs and their host
-figures/                    every figure as PDF (for the paper) and SVG (for this page), and
+figures/                    every plot as PDF and SVG (the paper uses four of the PDFs, this page
+                            shows the SVGs), and
                             trace_demo_L2.mp4, an animation of one repetition (trace/plot.py --animate)
 setup/setup_instance.sh     one-command GPU instance setup, upstream checked out at a fixed commit
-setup/reproduce.sh          re-runs the measurements behind data/, resumable
+setup/reproduce.sh          re-runs the core and placement measurements behind data/, resumable
 ```
 
 ## Training, evaluation and inference
@@ -105,13 +107,13 @@ This is a deployment project: no model is trained or fine-tuned. The pretrained 
 
 - **Inference** is one call of Alpamayo-R1-10B on a driving clip through upstream's streaming pipeline, with the residency scheduler in `scheduler/` deciding which layers stay on the GPU. It needs a CUDA GPU, the environment `setup/setup_instance.sh` builds, and access to the gated dataset `nvidia/PhysicalAI-Autonomous-Vehicles`, the source of the driving clips; the model itself is not gated. For example, `VLA_RESULTS=results python experiments/characterize/calibrate.py --k-values 24 --reps 1` times calls at K=24.
 - **Evaluation** is the set of measurements (characterization, the trace experiment, the placement and demotion benchmarks, compute contention) and the analyses of their logs, which need no GPU.
-- **Experiment logs.** `data/` holds one JSON per run with a record per call. A trace call records the tenant's demand, the model's memory budget, the profile and K, the layers promoted and demoted, the transition and inference time, whether the deadline was met, and whether and after how long the tenant was admitted. Where recorded, a `meta` block gives the GPU, driver, PCIe link, software versions and exact invocation.
+- **Experiment logs.** `data/` holds one JSON per experiment invocation, most with a record per call or per measurement. A trace call records the tenant's demand, the model's memory budget, the profile and K, the number of layers promoted and demoted, the transition and inference time, whether the deadline was met, and whether and after how long the tenant was admitted. Where recorded, a `meta` block gives the GPU, driver, PCIe link, software versions and exact invocation.
 
 ## Results
 
 The paper gives the full results with their statistics; this is a summary.
 
-**The residency trade-off.** Latency falls almost linearly with resident layers, by 0.60s per layer, while the model's GPU memory rises by 0.35GB per layer. The fast profile (K=33, what the upstream rule picks on a 24GB card) takes 6.73s per call in 16.68GB; the compact profile (K=16) takes 16.72s in 10.78GB. The deadline is the mid profile's latency times 1.15, 13.80s.
+**The residency trade-off.** Latency falls almost linearly with resident layers, by 0.60s per layer, while GPU memory in use rises by 0.35GB per layer. The fast profile (K=33, what the upstream rule picks on a 24GB card) takes 6.73s per call in 16.68GB; the compact profile (K=16) takes 16.72s in 10.78GB. The deadline is the mid profile's latency times 1.15, 13.80s.
 
 ![Latency and GPU memory by residency level](figures/residency_tradeoff.svg)
 
@@ -124,6 +126,10 @@ The paper gives the full results with their statistics; this is a summary.
 | startup selection | 6 | 0.000 | 0.250 | 0.750 | 11.34 |
 | switching, upstream mechanisms | 2 | 0.349 | 0.000 | 0.651 | 11.93 |
 | | 6 | 0.263 | 0.000 | 0.737 | 11.04 |
+| switching, nested placement, copy back | 2 | 0.315 | 0.000 | 0.685 | 11.63 |
+| | 6 | 0.260 | 0.000 | 0.740 | 10.96 |
+| switching, evenly spaced placement, host copy | 2 | 0.245 | 0.000 | 0.755 | 10.89 |
+| | 6 | 0.242 | 0.000 | 0.758 | 10.73 |
 | switching, nested placement and host copy | 2 | 0.242 | 0.000 | 0.758 | 10.89 |
 | | 6 | 0.242 | 0.000 | 0.758 | 10.72 |
 | deadline-aware, nested placement, copy back | 2 | 0.232 | 0.000 | 0.768 | 12.78 |
@@ -131,7 +137,7 @@ The paper gives the full results with their statistics; this is a summary.
 | deadline-aware, evenly spaced placement, copy back | 2 | 0.271 | 0.000 | 0.729 | 13.13 |
 | | 6 | 0.245 | 0.000 | 0.755 | 12.64 |
 
-"Both served" is the share of calls on which the model met its deadline and the tenant was admitted; miss rate alone rewards refusing the tenant, so both are reported. The static and startup arms never change residency, so the churn rate cannot affect them; they ran at 6 calls per phase.
+"Both served" is the share of calls on which the model met its deadline and the tenant was admitted; miss rate alone rewards refusing the tenant, so both are reported. The static and startup arms never change residency, and both churn rates put the same number of calls at each demand level, so the churn rate cannot affect them; they ran at 6 calls per phase.
 
 **Where the cost of a change lies.** A two-by-two of placement and demotion under the runtime switching policy. Each cell gives 6 / 2 calls per phase, means over 8 repetitions:
 
@@ -142,31 +148,32 @@ The paper gives the full results with their statistics; this is a summary.
 | evenly spaced | host copy | 0.25 / 0.25 | 3.8 / 11.9 | 0.44 / 0.44 |
 | nested | host copy | 0 / 0.375 | 3.3 / 10.6 | 0.40 / 0.36 |
 
-Demotion decides the cost. Keeping a host copy makes demotion 8.9 to 13.9 times cheaper on the trace host, at the price of 12.94GB of pinned host memory, and outputs stay bit-identical. Nested placement moves the fewest layers any rule can: over eight single-level changes the evenly spaced rule moves 124 layers where the nested rule moves 8, and from K=17 to K=18 alone it moves 33. Over six fresh processes on one RTX 3090, a single-level change is on average 15.32 times faster with nested placement when evenly spaced placement is measured first and 13.14 times when nested placement is, falling to 1.51 to 1.70 times at twelve levels. Yet in the trace, nested placement does not detectably change how many misses a change causes (paper Table I).
+Copy-back demotion accounts for most of the cost. Keeping a host copy makes demotion 8.9 to 13.9 times cheaper on the trace host, at the price of 12.94GB of pinned host memory, and outputs stay bit-identical. Nested placement moves the fewest layers any rule can: over the eight single-level changes of the placement benchmark's first path the evenly spaced rule moves 124 layers where the nested rule moves 8, and from K=17 to K=18 alone it moves 33. The benchmark's six paths start at K=11 and take eight steps of a nominal 1, 2, 3, 5, 8 or 12 levels, clamped to K from 2 to 14. Over six fresh processes on the fourth RTX 3090 host, a single-level change is on average 15.32 times faster with nested placement when evenly spaced placement is measured first and 13.14 times when nested placement is, falling to 1.51 to 1.70 times on the path of nominal step 12. Yet in the trace, nested placement does not detectably change how many misses a change causes (paper Table I).
 
 ![The cost of a residency change: placement and demotion](figures/change_cost.svg)
 
 ![Misses caused by a residency change, per arm](figures/trace_transition_misses.svg)
 
-**Dependence on the deadline.** Only the deadline-aware policy reads the deadline, so the recorded calls of every other arm can be rescored against other deadlines. Switching with both corrections and startup selection do not differ detectably on calls with both served for deadlines up to 1.30 times the mid profile's latency; from 1.40 times switching serves both on more calls (p=0.031 at 1.40 times).
+**Dependence on the deadline.** Only the deadline-aware policy reads the deadline, so the recorded calls of every other arm can be rescored against other deadlines. Switching with both corrections and startup selection do not differ detectably on calls with both served for deadlines from 1.00 to 1.30 times the mid profile's latency; from 1.40 times switching serves both on more calls (p=0.031 at 1.40 times). Switching with the upstream mechanisms serves both on fewer calls than startup selection only near the preset deadline (p<0.05 from 1.03 to 1.16 times at 2 calls per phase) and on more calls from 1.38 times at both churn rates (p of at most 0.031).
 
 ![Calls with both served against the deadline](figures/trace_deadline_sensitivity.svg)
 
 **Negative results and boundaries.**
 
-- **Compute contention is outside residency's reach.** A process running a matrix-multiply kernel at a 70 percent duty cycle through CUDA MPS adds a median of 2.82, 3.43 and 3.77s per fully contended call at K=16, 24 and 33; lowering residency from 33 to 16 removes 0.95s of that but adds 4.65s of streaming, so the fast profile stays fastest and lowering residency is no remedy.
-- **The nested order is not the best one.** Recursive bisection spreads resident layers worse than the evenly spaced rule at 7 of the 32 levels from K=2 to 33, and four other nested orders have a smaller mean spread; a sequential order was 1.99 and 2.25 percent slower at K=16 and 24 on an RTX 4090.
-- **Pipeline rebuilds can carry an intermittent penalty.** On one RTX 3090 host, 14 of 50 rebuilds with residency unchanged left inference 11 to 13 percent slower until the next rebuild; the penalty follows the prefetch stream each rebuild draws from PyTorch's stream pool. The same probe on an RTX 4090 spanned 0.22 percent.
-- **Upgrading mid-run repays its cost.** When the memory is released partway through a run, upgrading from the compact to the fast profile cuts the median call time by 52.4 to 58.8 percent on four clips, for a one-time change of 0.59 to 0.60s.
+- **Lowering residency did not offset compute contention.** A process running a matrix-multiply kernel at a 70 percent duty cycle through CUDA MPS raises the median call time by 2.82, 3.43 and 3.77s at K=16, 24 and 33 on fully contended calls; lowering residency from 33 to 16 removes 0.95s of that but adds 4.65s of streaming, so the fast profile stays fastest and lowering residency is no remedy.
+- **The nested order is not the best one.** Recursive bisection spreads resident layers worse than the evenly spaced rule at 7 of the 32 levels from K=2 to 33, and four other nested orders have a smaller mean spread; a sequential order was 1.99 and 2.25 percent slower at K=16 and 24 in one session, measured in one order, on an RTX 4090.
+- **Pipeline rebuilds can carry an intermittent penalty.** On the second RTX 3090 host, 14 of 50 rebuilds with residency unchanged left inference 11 to 13 percent slower until the next rebuild; the penalty follows the prefetch stream each rebuild draws from PyTorch's stream pool. The same probe on an RTX 4090 spanned 0.22 percent.
+- **Upgrading mid-run repays its cost.** When the memory is released partway through a run, upgrading from the compact to the fast profile cuts the median call time by 52.4 to 58.8 percent on four clips, for a one-time change of 0.59 to 0.60s with nested placement.
 
 ## Limitations
 
-- **Sample size and statistics.** Each policy ran 8 repetitions over six clips, paired by repetition. With eight pairs the smallest attainable p is 0.0078, so only large, consistent effects are detectable. The five comparisons of the primary family (paper Table I) are Holm-corrected; every other test is secondary and uncorrected.
-- **Designed tenant.** The tenant's demand pattern is designed, and the headline rates follow from it: the 11GB phases are a quarter of calls, which sets switching's miss floor of 0.242, and the tenant asks for memory in five of eight phases, which sets static fast's refusal rate of 0.625. The tenant only holds memory and computes nothing.
-- **Informed policy.** In the trace experiment the switching policy is told the tenant's demand before each call; it does not measure free memory. Startup selection is likewise given the demand, at the first call only. Static compact is sized for the largest demand.
+- **Sample size and statistics.** Each policy ran 8 repetitions over six clips, paired by repetition. With eight pairs the smallest attainable p is 0.0078, so only large, consistent effects are detectable. The five comparisons of the primary family (paper Table I) are Holm-corrected; every other test is secondary and uncorrected. The family was named after the data were in, and its headline comparison passes the correction narrowly (adjusted p=0.047).
+- **Designed tenant.** The tenant's demand pattern is designed, and the headline rates follow from it: the 11GB phases are a quarter of calls and hold every miss of switching with both corrections (0.242 of calls), and the tenant asks for memory in five of eight phases, which sets static fast's refusal rate of 0.625. The tenant only holds memory and computes nothing.
+- **Informed policy.** In the trace experiment the switching policy is told the tenant's demand before each call; it does not measure free memory. Startup selection is likewise given the demand, at the first call only, and its result depends on the trace opening in an 8GB phase: opened in an idle phase it would hold the fast profile and refuse the tenant as static fast does. Static compact is sized for the largest demand.
 - **Profiles and deadline from one clip.** The profiles and the deadline were measured on one clip, the slowest of the six at the mid profile, so the deadline's margin over that profile's steady latency ranged from 1.46 to 3.47s by clip.
 - **Emulated pressure, one host.** Memory pressure is emulated by the tenant on a 24GB card rather than given by a smaller card, and the trace experiment ran on one RTX 3090 host. Latency and demotion cost depend on the host, so profiles must be measured on each machine, which `build_profiles.py` does.
-- **Not real time.** At 6.4 to 17.7s per call in the trace, the model is far from a driving control rate; the deadline is relative to the model's own latency, so the results concern residency mechanics on a shared GPU, not real-time control.
+- **Host memory.** Keeping a host copy pins 12.94GB of host memory for the life of the process.
+- **Not real time.** At 6.4 to 17.7s of inference per call in the trace, the model is far from a driving control rate; the deadline is relative to the model's own latency, so the results concern residency mechanics on a shared GPU, not real-time control.
 - **Clocks and measurement order.** GPU clocks were not locked (setup passes `--no-lock-clock`, since clock locking needs privileges a container usually lacks). These comparisons were measured in one order only: the RTX 5070 Ti transition run, the K=16, 24 and 33 placement latency in `placement_bench_3090.json` and `placement_bench_4090.json`, the spread and latency run, the end-to-end alternating workload, the nested against evenly spaced latencies after the mid-run upgrade, and the K=33 contention runs in `compute_contention_3090.json`.
 - **Published latency.** The upstream paper reports 4.09s per call on an RTX 5070 Ti with 28 resident layers and clocks locked. The RTX 5070 Ti run here used at most 14 resident layers with clocks unlocked, so the system was set up and measured on these hosts rather than that figure reproduced.
 
@@ -191,13 +198,13 @@ python experiments/characterize/plot.py    # Fig. 2   (figures/*.pdf and *.svg)
 python experiments/placement/plot.py       # Fig. 3
 python experiments/trace/plot.py           # Figs. 4 and 5, and the per-arm bar chart
 python experiments/trace/plot.py --animate figures/trace_demo_L2.mp4   # needs ffmpeg
-python paper/make_numbers.py               # every number in the paper, with its assertions
+python paper/make_numbers.py               # every result number in the paper, with its assertions
 bash paper/build.sh                        # all of the above for the paper, then the PDF; needs tectonic and poppler
 ```
 
 The upstream placement rule is reproduced in `scheduler/placement.py`, so comparisons against it need neither the upstream package nor a GPU; its self-check confirms the reproduction matches the original at every residency level whenever the original is installed.
 
-**With a GPU.** One command re-runs the measurements in the order and with the arguments that produced the committed data:
+**With a GPU.** One command re-runs these measurements with the arguments that produced the committed data, the core stage in its original order:
 
 ```
 bash setup/reproduce.sh            # characterization, demotion, trace experiment, compute contention
@@ -210,15 +217,15 @@ It installs everything first (`setup/setup_instance.sh`), writes to `results/` s
 |---|---|
 | NVIDIA GPU with 24GB (the trace host was an RTX 3090, driver 565.57.01) | the fast profile reaches K=33, and the trace experiment's tenant demands are sized for a 24GB card; it refuses to start on a card where its design cannot separate the policies |
 | Python 3.12 | `alpamayo_r1` declares `requires-python ==3.12.*` |
-| enough host memory for the 22GB of weights, plus 12.94GB pinned with a host copy | keeping a host copy pins all 36 language-model layers in host memory |
+| enough host memory for the model's weights (22GB decimal on disk), plus 12.94GB (GB as defined in Terms) pinned with a host copy | keeping a host copy pins all 36 language-model layers in host memory |
 | disk for 22GB of weights plus the environment | Alpamayo-R1-10B is downloaded once, into the default Hugging Face cache |
 | Hugging Face access to the gated dataset, and a read token | the driving clips come from a gated dataset |
 
-**What should reproduce, and how closely.** Move counts, spread and the placement theory are combinatorial and reproduce exactly. On the RTX 3090, outputs were bit-identical across residency levels, placements and demotion mechanisms (`eviction_*_3090.json`, `placement_correctness_3090.json`), and they should be within any one machine. Absolute latency and the cost of copy-back demotion depend on the host (the RTX 3090 hosts here differ in PCIe generation and driver), so the number of misses copy-back demotion causes in the trace will move with the host; the direction of every comparison should not. On a different GPU the profiles must be measured again, which the script does: `build_profiles.py` writes a profile file for the machine in use and refuses a profile set in which all or none of the profiles meet the deadline.
+**What should reproduce, and how closely.** Move counts, spread and the placement theory are combinatorial and reproduce exactly. On the RTX 3090, outputs were bit-identical across residency levels, placements and demotion mechanisms (`eviction_*_3090.json`, `placement_correctness_3090.json`). Absolute latency and the cost of copy-back demotion depend on the host (the RTX 3090 hosts here differ in PCIe generation and driver), so the number of misses copy-back demotion causes in the trace will move with the host; the direction of the comparisons reported as detectable should not. On a different GPU the profiles must be measured again, which the script does: `build_profiles.py` writes a profile file for the machine in use and refuses a profile set in which all or none of the profiles meet the deadline.
 
 **Hosts.** The files that record their host come from four RTX 3090 hosts and an RTX 4090; the RTX 5070 Ti run and the other files marked * below do not record theirs. The trace host (RTX 3090, driver 565.57.01, PCIe 3.0 x16) produced the characterization (`calibration_3090.json`, `vram_per_k_3090.json` and `profiles_3090.json`, built from those two), the demotion runs and the trace experiment. A second RTX 3090 (driver 580.178.04, PCIe 3.0) produced the pipeline-rebuild probes, the single-session RTX 3090 placement runs at `--max-k 14` and `adaptive_cost_3090.json`. A third RTX 3090 (driver 570.181, PCIe 4.0) produced `compute_interaction_3090.json`, with CUDA MPS running, as the file records. A fourth RTX 3090 (driver 595.99.02, PCIe 4.0 x16) produced the six transition sessions; `data/transition_sessions_3090/host.txt` records it. The RTX 4090 runs that record their host used driver 570.144 and PCIe 4.0.
 
-**Where each result comes from.** Result files record the GPU, driver, PCIe link and exact invocation that produced them under `meta`, except the ten files marked * below, whose host is not recorded. `calibration_3090.json` carries hardware fields copied from `vram_per_k_3090.json`, measured in the same session, as its `meta.note` states. `scheduler/provenance.py` also records the commits of this repository and both upstream repositories; among the committed files, `compute_interaction_3090.json` carries them.
+**Where each result comes from.** Result files record the GPU, driver, PCIe link and exact invocation that produced them under `meta`, except the ten files marked * below, whose host is not recorded. `calibration_3090.json` carries hardware fields copied from `vram_per_k_3090.json`, measured in the same session, as its `meta.note` states. `scheduler/provenance.py` also records the commits of this repository and both upstream repositories; among the committed files, `compute_interaction_3090.json` and the six transition sessions carry them.
 
 | result | data | produced by | recomputed by, no GPU |
 |---|---|---|---|
@@ -232,7 +239,7 @@ It installs everything first (`setup/setup_instance.sh`), writes to `results/` s
 | output equivalence across placements | `placement_correctness_3090.json`* | `experiments/placement/correctness.py` | `paper/make_numbers.py` |
 | placement end to end | `adaptive_cost_{3090,4090}.json` | `experiments/placement/adaptive_cost.py` | values read directly |
 | spread and latency | `spread_latency_4090.json` | `experiments/placement/spread_latency.py` | `paper/make_numbers.py` |
-| pipeline rebuild cost | `bistability_3090.json`, `rebuild_only_3090.json`, `transition_frequency_3090.json`, `buffer_placement2_3090.json`, `iso_{events,stream}_3090.json`, `reuse_stream_3090.json`, `stream_identity_3090.json`, `stream_reuse_value_3090.json`, `rebuild_4090.json`, `clock_ramp_*_3090.json`, `churn_recovery_*.json`, `transition_residue_3090.json`, `pinning_scaling_3090.json` | `experiments/probes/`, `experiments/placement/` | `paper/make_numbers.py` for the paper's figures; the others values read directly |
+| pipeline rebuild cost | `bistability_3090.json`, `rebuild_only_3090.json`, `transition_frequency_3090.json`, `buffer_placement2_3090.json`, `iso_{events,stream}_3090.json`, `reuse_stream_3090.json`, `stream_identity_3090.json`, `stream_reuse_value_3090.json`, `rebuild_4090.json`, `clock_ramp_*_3090.json`, `churn_recovery_*.json`, `transition_residue_3090.json`, `pinning_scaling_3090.json` | `experiments/probes/`, `experiments/placement/` | `paper/make_numbers.py` for the numbers in the paper; the other values read directly |
 | compute contention | `compute_interaction_3090.json`; also `compute_contention_3090.json`*, `compute_boundary_results_3090.json`* | `experiments/contention/interaction.py`; `run.py`, `boundary.py` | `paper/make_numbers.py`; `experiments/contention/analyze.py` for `compute_contention_3090.json`; `experiments/switching/analyze.py --input data/compute_boundary_results_3090.json` for the boundary run |
 | two tenants on one GPU | `colocation_results_3090.json`* | `experiments/colocation/run.py` | values read directly |
 
