@@ -333,7 +333,7 @@ upstream placement with a host copy, the arrangement Oneiros relies on
 \cite{li2025oneiros}.
 Every fixed-profile arm uses nested placement; at equal $K$ the two placements'
 median steady inference times, averaged over repetitions, differ by at most
-\NestPriceBound{} percent (Section~\ref{sec:cost}).
+\NestPriceBound{} percent in each comparison of Section~\ref{sec:cost}.
 
 \subsection{The residency trade-off}
 
@@ -391,7 +391,8 @@ pressure & static fast & startup selection & $p$ (miss rate) \\
 
 \subsection{What a residency change costs}\label{sec:cost}
 
-\textbf{Placement.} A placement benchmark times six adaptation paths. Each
+\textbf{Placement.} A placement benchmark times six adaptation paths with
+copy-back demotion. Each
 starts at $K=11$ and takes eight steps of a nominal size of 1, 2, 3, 5, 8 or
 12 levels (three up, four down, one up); levels are clamped to $K$ from 2 to
 14, so the paths with longer steps include shorter and empty steps. Over the
@@ -410,14 +411,18 @@ RTX~5070~Ti (\FiftySeventyOne{} times, one order) agree in direction
 \CorrectPairs{} clip and residency pairs tested on an RTX~3090. In the trace's
 runtime-switching and deadline-aware arms, the arms that run both placements,
 we take each repetition's median inference time over calls not straight after
-a change. At $K=24$ nested placement makes this median slower in all 8
+a change, pooling both demotion mechanisms and churn rates. At $K=24$ nested placement makes this median slower in all 8
 repetitions; averaged over repetitions, the medians differ by
 \NestPriceSlowPct{} percent ($p = \NestPriceSlowP$, secondary). At $K=16$ and $33$ the difference is not
 detectable ($p \ge \NestPriceMinP$); the largest is \NestPriceMaxPct{}
-percent.
+percent. Split by demotion, the difference at $K=24$ comes from copy back
+($p = \NestPriceCopyP$); with a host copy no level differs detectably
+($p \ge \NestPriceCleanMinP$), the largest difference being
+\NestPriceCleanMaxPct{} percent.
 
 \begin{table}[t]
-\caption{Placement on the benchmark's six adaptation paths: layers moved over
+\caption{Placement on the benchmark's six adaptation paths, with copy-back
+demotion: layers moved over
 each path's eight steps, and transition time with evenly spaced over nested
 placement, mean (SD) over three fresh processes per measurement order on the
 fourth RTX~3090 host, five repetitions of each path per process.}
@@ -436,7 +441,8 @@ nominal step & \multicolumn{2}{c}{layers moved} & \multicolumn{2}{c}{evenly spac
 \end{tabular}
 \end{table}
 
-\textbf{Demotion.} Measured on the trace host over \EvictCycles{} cycles of
+\textbf{Demotion.} Measured on the trace host with nested placement over
+\EvictCycles{} cycles of
 six changes between the three profiles, after one discarded cycle, in both
 orders, copy back costs \DemoteCopyPerLayer{}\,s per layer demoted against
 \PromotePerLayer{}\,s per layer promoted, and keeping a host copy makes
@@ -448,11 +454,12 @@ profiles and both mechanisms on the clip measured.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{../figures/change_cost.pdf}
-\caption{The cost of a residency change. (a) Transition time, evenly spaced
+\caption{The cost of a residency change. (a) Transition time with copy-back
+demotion, evenly spaced
 over nested placement, by nominal path step (log scale): filled points are the six
 fresh processes on the fourth RTX~3090 host and lines the mean per measurement order;
 hollow markers are single sessions on other hosts. (b) Median time of each
-change on the trace host, mean of the two orders, with copy back and with a
+change on the trace host with nested placement, mean of the two orders, with copy back and with a
 host copy kept; labels give the demotion ratio.}
 \label{fig:cost}
 \end{figure*}
@@ -721,7 +728,8 @@ back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results t
 copy where host memory can hold it pinned; without one, at the preset
 deadline and the faster churn rate, prefer a configuration that need not change; and use a nested order, which moves the fewest
 layers and changed the median steady inference time at equal $K$, averaged
-over repetitions, by at most \NestPriceBound{} percent.
+over repetitions, by at most \NestPriceBound{} percent in each comparison of
+Section~\ref{sec:cost}.
 
 Three steps follow from these results. First, select on measured free memory
 under a changing tenant, without the orchestrator's knowledge of demand;

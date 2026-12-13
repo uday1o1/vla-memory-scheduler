@@ -139,18 +139,19 @@ def rescored(runs, score, d) -> dict:
     return at
 
 
-def price_of_nesting(runs) -> dict:
+def price_of_nesting(runs, demotion=None) -> dict:
     """Steady inference at equal K, nested against upstream placement.
 
     A nested order fixes one priority order for every K, so at a given K it
     may place layers worse than a rule free to choose per K. Runtime-switching
     and deadline-aware arms (the arms that run both placements), calls straight
     after a change excluded; per repetition the median, then paired by
-    repetition."""
+    repetition. Both demotion mechanisms and churn rates are pooled unless
+    demotion names one."""
     steady = defaultdict(lambda: defaultdict(list))  # (placement, k) -> rep -> times
     for r in runs:
         pol, pl, de, L = arm_name(r)
-        if pol not in ("runtime", "deadline"):
+        if pol not in ("runtime", "deadline") or demotion not in (None, de):
             continue
         for c in r["calls"]:
             if c["inference_s"] is not None and not c["switched_from"]:

@@ -638,8 +638,18 @@ def placement_trace(out):
     # K=16 and 33: no detectable difference, stated with the largest difference
     put(out, "NestPriceMinP", lo(min(pn[k]["p"] for k in (16, 33))))
     put(out, "NestPriceMaxPct", f(max(abs(pn[k]["pct"]) for k in (16, 33))))
-    # at equal K the repetition-averaged median steady inference differs by at most this much
-    put(out, "NestPriceBound", hi(max(abs(v["pct"]) for v in pn.values())))
+    # split by demotion: only copy back shows the K=24 difference; with a host
+    # copy no level differs detectably
+    pd = {de: trace.price_of_nesting(RUNS, de) for de in ("copy", "clean")}
+    assert [k for k, v in pd["copy"].items() if v["p"] < ALPHA] == [24]
+    assert all(v["p"] >= ALPHA for v in pd["clean"].values())
+    put(out, "NestPriceCopyP", pval(pd["copy"][24]["p"]))
+    put(out, "NestPriceCleanMinP", lo(min(v["p"] for v in pd["clean"].values())))
+    put(out, "NestPriceCleanMaxPct", f(max(abs(v["pct"]) for v in pd["clean"].values())))
+    # at equal K the repetition-averaged median steady inference differs by at
+    # most this much in every comparison above (pooled and by demotion)
+    put(out, "NestPriceBound", hi(max(abs(v["pct"]) for g in (pn, pd["copy"], pd["clean"])
+                                      for v in g.values())))
     excess = trace.stretch_excess(RUNS)
     assert max(excess) < 0.09
     put(out, "StretchMaxPct", "9")
