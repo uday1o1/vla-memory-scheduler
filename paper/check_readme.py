@@ -22,10 +22,11 @@ README = PAPER.parent / "README.md"
 # Design and setup constants: residency levels and layer counts, the model's
 # weight size, the tenant's demand levels, card sizes and the margin in GB, calls per run and per phase,
 # repetitions, clips and processes, the duty cycle, the deadline factor and the
-# rescoring deadlines, and the levels counted from K=2 to 33.
+# rescoring deadlines and their step, and the levels counted from K=2 to 33.
 ALLOWED = {
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "10", "11", "12", "14", "16", "17",
-    "18", "22", "24", "32", "33", "36", "48", "70", "1.15", "1.30", "1.40",
+    "18", "22", "24", "32", "33", "36", "48", "70", "1.00", "1.15", "1.30", "1.40",
+    "1.50", "0.005",
 }
 STRIP = [
     r"```.*?```",                                   # code blocks

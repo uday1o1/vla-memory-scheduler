@@ -54,15 +54,15 @@ changes every two calls, switching built from the upstream system's
 mechanisms serves both parties at the preset deadline on fewer calls than the
 strongest static baseline, choosing once at startup (\UpBothTwo{} against
 \StartupBoth{}, Holm-adjusted $p = \PrimUpBothPadj$),
-because residency changes cause \UpTransMissTwo{} misses per 48-call run. A
-two-by-two ablation places this cost in copy-back demotion: keeping a pinned
+because residency changes cause \UpTransMissTwo{} misses per 48-call run. An
+ablation places this cost in copy-back demotion: keeping a pinned
 host copy cuts change-caused misses to \EvenCleanTransMissTwo{} per run, whereas
 nested placement, which provably moves the fewest layers, does not detectably
 reduce them. Switching never refuses the tenant; with both corrections, at the preset
 deadline, it is not detectably different from startup selection on calls with
-both parties served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
-A deadline-aware policy that changes less often lowers copy-back misses at a
-latency cost. Lowering residency did not offset the compute contention
+both served (\BestBothTwo{} against \StartupBoth{}), trading refusals for misses.
+With nested placement, a deadline-aware policy that changes less often lowers
+copy-back misses at a latency cost. Lowering residency did not offset the compute contention
 tested.
 \end{abstract}
 
@@ -460,7 +460,9 @@ Fig.~\ref{fig:timeline} one repetition call by call. No static choice serves
 both parties. Static fast meets every deadline and refuses the tenant whenever
 it asks for memory, on \StaticFastRefused{} of calls; static compact admits it
 and misses \StaticCompactMiss{} of deadlines. Startup selection refuses the
-tenant only in the 11\,GB phases.
+tenant only in the 11\,GB phases. Switching with both corrections serves both
+parties on more calls than either static profile, in every pair at both churn
+rates ($p = \FixedBothP$ each, secondary).
 
 \begin{table}[t]
 \caption{All policies at the \Deadline{}\,s deadline: means over 8 paired
@@ -565,7 +567,8 @@ rates; \DeadlineBothSame{} of 8 pairs identical at each).
 \textbf{Dependence on the deadline (exploratory).} The deadline was fixed
 before the runs. Rescoring the recorded calls of every arm except the
 deadline-aware one, which reads the deadline, against deadlines from 1.00 to
-1.50 times the mid profile's latency (Fig.~\ref{fig:sensitivity}) shows that
+1.50 times the mid profile's latency in steps of 0.005
+(Fig.~\ref{fig:sensitivity}) shows that
 switching with both corrections and startup selection do not differ detectably
 on calls with both served up to 1.30 times ($p \ge \SensNullMinP$, or
 identical, at both churn rates; at most \SensNullMaxPairs{} of 8 pairs differ). From 1.40 times switching serves both on more calls
@@ -574,8 +577,8 @@ identical, at both churn rates; at most \SensNullMaxPairs{} of 8 pairs differ). 
 than startup selection only near the preset deadline ($p < 0.05$ from
 \UpLoseTwoLo{} to \UpLoseTwoHi{} times at 2 calls per phase and from
 \UpLoseSixLo{} to \UpLoseSixHi{} at 6, a range that leaves out the preset 1.15)
-and on more calls from \UpWinFrom{} times at both churn rates (largest
-$p = \UpWinPMax$). Across the same
+and on more calls from \UpWinTwoFrom{} times at 2 calls per phase and from
+\UpWinSixFrom{} at 6 (largest $p = \UpWinPMax$). Across the same
 range the host-copy arms never miss more calls on average than the copy-back
 arm with the same placement.
 
@@ -682,18 +685,19 @@ placements.
 
 We asked whether switching residency at runtime serves both a layer-streamed
 VLA and a tenant whose memory demand changes better than a static choice, and
-whether the cost of changing causes misses a static choice avoids. Against
-static fast and static compact it does: switching with both corrections serves
+whether the cost of changing causes misses a static choice avoids. At the
+preset deadline, against static fast and static compact it does: switching with both corrections serves
 both parties on more calls than either at both churn rates (secondary,
 $p = \FixedBothP$ each), where static fast refuses the tenant whenever it asks
 for memory and static compact misses most deadlines. Against choosing once at
-startup it does not at the preset deadline. At the faster churn rate, switching
+startup it does not detectably do so at the preset deadline. At the faster churn rate, switching
 built from the upstream mechanisms serves both parties on fewer calls, because
 copying layers back to host memory makes about one call in
 \UpTransMissOneIn{} miss: the cost of changing does cause misses. Keeping a pinned host copy removes nearly
 all of those misses; switching, which never refuses the tenant, then trades
-refusals for misses against startup selection, and serves both on more calls
-only with more slack in the deadline (exploratory). Which layers move matters much less: a nested order
+refusals for misses against startup selection, and, among the deadlines
+rescored (1.00 to 1.50 times the mid profile's latency), serves both on more
+calls only with more slack (exploratory). Which layers move matters much less: a nested order
 moves the fewest layers but does not detectably change how many misses a
 change causes. On this testbed the results therefore recommend, in order: keep the host
 copy where host memory can hold it pinned; without one, prefer a

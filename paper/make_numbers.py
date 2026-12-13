@@ -449,37 +449,35 @@ def sensitivity(out):
     bs = statistics.mean(trace.served(r, mid * 1.50) for r in RUNS
                          if trace.arm_name(r) == rt("nested", "clean", 2))
     assert cs >= bs
-    # Switching with the upstream mechanisms against startup selection: fewer
-    # calls with both served only near the preset deadline (p < 0.05 from 1.03
-    # to 1.165 times at 2 calls per phase and from 1.045 to 1.145 at 6, which
-    # leaves out 1.15 itself), more from 1.375 times at both churn rates.
-    # Range ends are grid values, printed exactly.
+    # Switching with the upstream mechanisms against startup selection, at each
+    # churn rate: fewer calls with both served on one range near the preset
+    # deadline (p < 0.05 from 1.03 to 1.165 times at 2 calls per phase and from
+    # 1.045 to 1.145 at 6, which leaves out 1.15 itself), more on every grid
+    # point from an onset up to 1.50 (1.37 at 2, 1.375 at 6), and no detectable
+    # difference anywhere else. Range ends are grid values, printed exactly.
     def grid(m):
         return f"{round(m, 3):g}"
     up = {(L, m): trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
                                rt("upstream", "copy", L), STARTUP)
           for L in (2, 6) for m in FINE}
-    win_from = 1.375
-    wins = []
+    wins_p = []
     for L, name in ((2, "Two"), (6, "Six")):
-        lose = [m for m in FINE if up[L, m]["p"] is not None and up[L, m]["p"] < ALPHA
-                and up[L, m]["mean_x"] < up[L, m]["mean_y"]]
+        sig = {m: up[L, m] for m in FINE if up[L, m]["p"] is not None and up[L, m]["p"] < ALPHA}
+        lose = [m for m, c in sig.items() if c["mean_x"] < c["mean_y"]]
+        wins = [m for m, c in sig.items() if c["mean_x"] > c["mean_y"]]
+        assert len(lose) + len(wins) == len(sig)
         assert lose == [m for m in FINE if min(lose) <= m <= max(lose)]  # one contiguous range
-        assert max(lose) < 1.2
+        assert wins == [m for m in FINE if m >= min(wins)]  # every grid point to 1.50
+        assert max(lose) < 1.2 < min(wins)
+        assert (min(lose) <= 1.15 <= max(lose)) == (L == 2)
         put(out, f"UpLose{name}Lo", grid(min(lose)))
         put(out, f"UpLose{name}Hi", grid(max(lose)))
-        assert (min(lose) <= 1.15 <= max(lose)) == (L == 2)
-        for m in FINE:
-            c = up[L, m]
-            if m >= win_from:
-                assert c["p"] < ALPHA and c["mean_x"] > c["mean_y"], (L, m)
-                wins.append(c["p"])
-            elif m not in lose and not c["identical"] and c["p"] < ALPHA:
-                # any other detectable difference is a win just below win_from
-                assert c["mean_x"] > c["mean_y"] and m >= 1.35, (L, m)
-    put(out, "UpWinFrom", grid(win_from))
+        put(out, f"UpWin{name}From", grid(min(wins)))
+        wins_p += [sig[m]["p"] for m in wins]
+    put(out, "UpWinPMax", pval(max(wins_p)))  # stated as the largest p, not a bound
     # Switching with both corrections serves both parties on more calls than
-    # either fixed profile, at both churn rates, in every pair.
+    # either fixed profile at the preset deadline, at both churn rates, in
+    # every pair.
     ps = set()
     for L in (2, 6):
         for static in (FAST, COMPACT):
@@ -488,7 +486,6 @@ def sensitivity(out):
             ps.add(c["p"])
     assert len(ps) == 1
     put(out, "FixedBothP", pval(ps.pop()))
-    put(out, "UpWinPMax", pval(max(wins)))  # stated as the largest p, not a bound
     # host-copy arms never miss more than the copy-back arm with the same placement
     for L, pl, m in product((2, 6), ("nested", "upstream"), FINE):
         mean_m = lambda de: statistics.mean(trace.misses(r, mid * m) for r in RUNS  # noqa: E731
@@ -738,6 +735,8 @@ def contention(out):
     assert d["meta"]["args"]["clip_id"] == cal["clip_id"]
     put(out, "ContFreeFast", f(statistics.median(lv["33"]["no_contention_s"])))
     put(out, "CalFastMed", f(statistics.median(cal["calibration"]["33"]["times_s"])))
+    assert statistics.median(lv["33"]["no_contention_s"]) < \
+        statistics.median(cal["calibration"]["33"]["times_s"])  # faster on this host
     put(out, "StreamAdded", f(streaming))
     fast, slow = lv["33"]["contention_s"][1::2], lv["16"]["contention_s"][1::2]  # fully contended
     assert max(fast) < min(slow)
