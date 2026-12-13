@@ -551,7 +551,7 @@ def sensitivity(out):
     mid = RUNS[0]["deadline_s"] / 1.15
     # Switching with both corrections against startup selection, at each churn
     # rate: more calls with both served at every grid point from an onset up to
-    # 1.50, never fewer, and no detectable difference below the onset.
+    # 1.50, never detectably fewer, and no detectable difference below the onset.
     nulls, nulls_pairs, win_p = [], [], []
     for L, name in ((2, "Two"), (6, "Six")):
         cb = {m: trace.paired(trace.rescored(RUNS, trace.served, mid * m), "v",
@@ -989,6 +989,8 @@ def negative(out):
     for name in ("rebuild_only_3090.json", "buffer_placement2_3090.json",
                  "stream_identity_3090.json", "iso_events_3090.json"):
         d = json.loads((DATA / name).read_text())
+        a = d["meta"]["args"]  # each rebuild here draws a new prefetch stream
+        assert a.get("reuse") in (None, "none", "events") and a.get("reuse_stream", "False") == "False"
         meds = [b["median"] for b in d.get("blocks", d.get("rebuilds"))][1:]
         base = min(meds)
         total += len(meds)
@@ -1005,7 +1007,10 @@ def negative(out):
     # over: none of their rebuilds is slow by the same rule
     reuse_total, reuse_slow = 0, 0
     for name in ("iso_stream_3090.json", "reuse_stream_3090.json"):
-        meds = [b["median"] for b in json.loads((DATA / name).read_text())["rebuilds"]][1:]
+        d = json.loads((DATA / name).read_text())
+        a = d["meta"]["args"]  # each rebuild here keeps the previous pipeline's stream
+        assert a.get("reuse") == "stream" or a.get("reuse_stream") == "True"
+        meds = [b["median"] for b in d["rebuilds"]][1:]
         reuse_total += len(meds)
         reuse_slow += sum(m > 1.05 * min(meds) for m in meds)
     assert reuse_slow == 0
@@ -1054,7 +1059,8 @@ def provenance(out):
     assert all(v == tfp for n, v in metas.items()
                if n.startswith(("calibration_", "vram_per_k_", "eviction_")))
     assert all(v == second for n, v in metas.items() if n.startswith(
-        ("placement_bench_3090new", "rebuild_only_", "buffer_placement2_", "stream_identity_", "iso_events_")))
+        ("placement_bench_3090new", "rebuild_only_", "buffer_placement2_", "stream_identity_", "iso_events_",
+         "iso_stream_", "reuse_stream_")))
     assert len({v for v in metas.values() if "3090" in v[0]}) == 4
     assert len({v for v in metas.values() if "4090" in v[0]}) == 1
     assert "4090" in metas["spread_latency_4090.json"][0] and "4090" in metas["rebuild_4090.json"][0]
