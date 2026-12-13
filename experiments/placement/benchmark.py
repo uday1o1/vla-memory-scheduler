@@ -93,6 +93,8 @@ def main():
                    help="untimed passes after each placement change before timing")
     p.add_argument("--max-k", type=int, default=33,
                    help="largest residency this card can hold; paths scale to it")
+    p.add_argument("--skip-latency", action="store_true",
+                   help="measure transition cost only (part A); part B needs the driving clips")
     p.add_argument("--output", type=Path, default=RESULTS / "placement_bench.json")
     args = p.parse_args()
 
@@ -191,7 +193,7 @@ def main():
     print(f"\n=== B. Steady-state latency parity across {len(CLIPS)} clips "
           f"({args.latency_reps} reps) ===")
     print(f"{'K':<6}{'clip':<10}{'upstream s':<14}{'nested s':<14}{'delta':<10}{'pct'}")
-    for k in LATENCY_KS:
+    for k in ([] if args.skip_latency else LATENCY_KS):
         for clip in CLIPS:
             inputs = prepare_inputs_for_clip(loaded, clip, device)
             row = {}
@@ -230,9 +232,10 @@ def main():
               for ks in results["latency"].values() for v in ks.values()]
     pcts = [100 * (v["nested"] - v["upstream"]) / v["upstream"]
             for ks in results["latency"].values() for v in ks.values()]
-    print(f"Latency delta across all {len(deltas)} clip/K pairs: "
-          f"mean {statistics.mean(deltas):+.4f}s ({statistics.mean(pcts):+.3f}%), "
-          f"max |delta| {max(abs(d) for d in deltas):.4f}s")
+    if deltas:
+        print(f"Latency delta across all {len(deltas)} clip/K pairs: "
+              f"mean {statistics.mean(deltas):+.4f}s ({statistics.mean(pcts):+.3f}%), "
+              f"max |delta| {max(abs(d) for d in deltas):.4f}s")
     print(f"Transition speedup by granularity: " + ", ".join(
         f"step={g}: {v['upstream']['mean'] / v['nested']['mean']:.2f}x"
         for g, v in sorted(results["transition"].items())))
