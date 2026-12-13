@@ -955,6 +955,16 @@ def contention(out):
     put(out, "NoContFreeGB", f(idle[0]["free_gb_at_start"]))
 
 
+def keeps_stream(args) -> bool:
+    """Whether a rebuild probe's logged arguments carry the previous pipeline's
+    prefetch stream over, by the rule in experiments/probes/buffer_placement.py
+    (--reuse overrides --reuse-stream; bistability.py never carries one)."""
+    mode = args.get("reuse") or "None"
+    if mode == "None":
+        mode = "all" if args.get("reuse_stream") == "True" else "none"
+    return mode in ("all", "stream")
+
+
 def negative(out):
     # Recursive bisection against the evenly spaced rule on spread, K = 2..33.
     worse = [k for k in range(2, 34) if max_gap(nested_placement(k)) > max_gap(upstream_placement(k))]
@@ -989,8 +999,7 @@ def negative(out):
     for name in ("rebuild_only_3090.json", "buffer_placement2_3090.json",
                  "stream_identity_3090.json", "iso_events_3090.json"):
         d = json.loads((DATA / name).read_text())
-        a = d["meta"]["args"]  # each rebuild here draws a new prefetch stream
-        assert a.get("reuse") in (None, "none", "events") and a.get("reuse_stream", "False") == "False"
+        assert not keeps_stream(d["meta"]["args"])  # each rebuild here draws a new prefetch stream
         meds = [b["median"] for b in d.get("blocks", d.get("rebuilds"))][1:]
         base = min(meds)
         total += len(meds)
@@ -1008,8 +1017,7 @@ def negative(out):
     reuse_total, reuse_slow = 0, 0
     for name in ("iso_stream_3090.json", "reuse_stream_3090.json"):
         d = json.loads((DATA / name).read_text())
-        a = d["meta"]["args"]  # each rebuild here keeps the previous pipeline's stream
-        assert a.get("reuse") == "stream" or a.get("reuse_stream") == "True"
+        assert keeps_stream(d["meta"]["args"])  # each rebuild here keeps the previous pipeline's stream
         meds = [b["median"] for b in d["rebuilds"]][1:]
         reuse_total += len(meds)
         reuse_slow += sum(m > 1.05 * min(meds) for m in meds)
