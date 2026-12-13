@@ -595,7 +595,8 @@ phase, static and startup arms (which never change residency) at 6.}
 
 \section{Failure Analysis, Negative Results and Limitations}\label{sec:failure}
 
-\textbf{Where each policy fails.} The failure modes differ in kind. Static fast
+\textbf{Where each policy fails.} At the preset deadline, the failure modes
+differ in kind. Static fast
 fails by refusal under a changing tenant and, under pressure held before
 launch, by running out of memory (7\,GB) or not loading (10\,GB). Static
 compact fails by latency on almost every call. With a host copy, runtime
@@ -709,8 +710,8 @@ fewest layers but, at the preset deadline, does not detectably change how many
 misses a change causes
 (Holm-adjusted $p = \PrimPlacementPadj$ at the faster churn rate under copy
 back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results therefore recommend, in order: keep the host
-copy where host memory can hold it pinned; without one, prefer a
-configuration that need not change; and use a nested order, which showed no
+copy where host memory can hold it pinned; without one, at the preset
+deadline, prefer a configuration that need not change; and use a nested order, which showed no
 detectable steady-state cost.
 
 Three steps follow from these results. First, select on measured free memory
