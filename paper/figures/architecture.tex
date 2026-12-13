@@ -1,0 +1,58 @@
+% The residency scheduler (Fig. 1). Blue: this work; grey: the upstream
+% streaming system; orange: the co-located tenant.
+\begin{tikzpicture}[
+  font=\scriptsize, x=1cm, y=1cm,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=2pt, minimum height=0.72cm},
+  ours/.style={box, fill=blue!10, draw=blue!60!black},
+  up/.style={box, fill=gray!15, draw=gray!60!black},
+  ten/.style={box, fill=orange!18, draw=orange!70!black},
+  mem/.style={draw=black!70, rounded corners=3pt, inner sep=4pt},
+  ctl/.style={-{Stealth[length=3.5pt]}, dashed, semithick},
+  mov/.style={-{Stealth[length=3.5pt]}, thick},
+  lab/.style={font=\tiny, inner sep=1.5pt, fill=white}]
+
+% control path
+\node[ten, minimum width=1.45cm] (tenant) at (0.55, 0) {Tenant\\demand $D$};
+\node[ours, minimum width=2.4cm] (orch) at (3.05, 0) {Orchestrator\\$B = M - D - 1$\,GB};
+\node[ours, minimum width=2.0cm] (policy) at (6.45, 0) {Policy: profile\\fast, mid, compact};
+\node[ours, minimum width=2.0cm] (res) at (6.45, -1.3) {Residency manager\\nested order, host copy};
+
+% GPU memory
+\node[ten, minimum width=1.35cm] (tmem) at (0.55, -2.75) {tenant\\memory};
+\node[ours, minimum width=1.55cm] (rlay) at (2.35, -2.75) {$K$ resident\\layers};
+\node[up, minimum width=1.25cm] (buf) at (4.05, -2.75) {two stream\\buffers};
+\node[mem, fit=(tmem)(rlay)(buf)] (gpu) {};
+\node[font=\tiny, anchor=south east, inner sep=1pt] at (gpu.north east) {GPU memory $M$};
+
+% host memory and the upstream pipeline
+\node[ours, minimum width=2.9cm] (hcopy) at (2.35, -4.45) {pinned host copy\\of all 36 layers};
+\node[mem, fit=(hcopy)] (host) {};
+\node[font=\tiny, anchor=north west, inner sep=1pt] at (host.south west) {host memory};
+\node[up, minimum width=2.0cm] (pipe) at (6.45, -3.6) {streaming pipeline\\(prefetch stream)};
+
+% control
+\draw[ctl] (tenant) -- (orch);
+\draw[ctl] (orch) -- node[lab, above] {$B$} (policy);
+\draw[ctl] (policy) -- node[lab, right] {$K$} (res);
+\draw[ctl] (orch.south) -- ++(0, -0.55) -| node[lab, pos=0.75, left] {admit} (tmem.north);
+\draw[ctl] (res.west) -| node[lab, pos=0.75, right] {apply} (rlay.north);
+\draw[ctl] (res.south) -- node[lab, right] {rebuild} (pipe.north);
+
+% layer movement
+\draw[mov, {Stealth[length=3.5pt]}-{Stealth[length=3.5pt]}] (hcopy.north) --
+  node[lab, right, align=left] {promote: copy in\\demote: free} (rlay.south);
+\draw[mov] (hcopy.east) -| node[lab, pos=0.3, below] {stream} (pipe.south);
+\draw[mov] (pipe.west) -| (buf.south);
+
+% key
+\begin{scope}[shift={(0, -5.5)}, font=\tiny]
+  \node[ours, minimum height=0.25cm, minimum width=0.35cm] at (0, 0) {};
+  \node[anchor=west] at (0.22, 0) {this work};
+  \node[up, minimum height=0.25cm, minimum width=0.35cm] at (1.55, 0) {};
+  \node[anchor=west] at (1.77, 0) {upstream};
+  \node[ten, minimum height=0.25cm, minimum width=0.35cm] at (3.05, 0) {};
+  \node[anchor=west] at (3.27, 0) {tenant};
+  \draw[ctl] (4.25, 0) -- (4.75, 0); \node[anchor=west] at (4.8, 0) {control};
+  \draw[mov] (5.85, 0) -- (6.35, 0); \node[anchor=west] at (6.4, 0) {layers move};
+\end{scope}
+\end{tikzpicture}
