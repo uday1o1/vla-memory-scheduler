@@ -331,9 +331,9 @@ is a controller built from oom-free-alpamayo's own placement and demotion.
 \emph{Runtime switching with evenly spaced placement and a host copy} pairs
 upstream placement with a host copy, the arrangement Oneiros relies on
 \cite{li2025oneiros}.
-Every fixed-profile arm uses nested placement; at equal $K$ the two placements
-differ in mean steady latency by at most \NestPriceBound{} percent
-(Section~\ref{sec:cost}).
+Every fixed-profile arm uses nested placement; at equal $K$ the two placements'
+median steady inference times, averaged over repetitions, differ by at most
+\NestPriceBound{} percent (Section~\ref{sec:cost}).
 
 \subsection{The residency trade-off}
 
@@ -409,8 +409,9 @@ RTX~5070~Ti (\FiftySeventyOne{} times, one order) agree in direction
 (Fig.~\ref{fig:cost}a). Outputs are bit-identical across placements in all
 \CorrectPairs{} clip and residency pairs tested on an RTX~3090. In the trace's
 runtime-switching and deadline-aware arms, the arms that run both placements,
-nested placement makes steady inference slower at $K=24$, by
-\NestPriceSlowPct{} percent of mean latency and in all 8 repetitions
+we take each repetition's median inference time over calls not straight after
+a change. At $K=24$ nested placement makes this median slower in all 8
+repetitions, by \NestPriceSlowPct{} percent averaged over repetitions
 ($p = \NestPriceSlowP$, secondary). At $K=16$ and $33$ the difference is not
 detectable ($p \ge \NestPriceMinP$); the largest is \NestPriceMaxPct{}
 percent.
@@ -557,7 +558,8 @@ identical in \BestBothTwoSame{} of 8 repetitions and the other differing by
 fall in the 11\,GB phases, where the only profile that fits missed
 \CompactElevenMissed{} of \CompactElevenCalls{} calls at each churn rate.
 
-\textbf{Changing less often lowers misses, at a latency cost.} The
+\textbf{At the preset deadline, changing less often lowers misses, at a latency
+cost.} The
 deadline-aware policy holds the mid profile when the tenant is idle instead of
 moving to fast, so it changes residency only on entering and leaving the
 11\,GB phases. With
@@ -717,8 +719,8 @@ misses a change causes
 back, $p \ge \PlaceOtherMinP$ in the other cells). On this testbed the results therefore recommend, in order: keep the host
 copy where host memory can hold it pinned; without one, at the preset
 deadline, prefer a configuration that need not change; and use a nested order, which moves the fewest
-layers and changed mean steady latency at equal $K$ by at most
-\NestPriceBound{} percent.
+layers and changed the median steady inference time at equal $K$, averaged
+over repetitions, by at most \NestPriceBound{} percent.
 
 Three steps follow from these results. First, select on measured free memory
 under a changing tenant, without the orchestrator's knowledge of demand;

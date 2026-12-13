@@ -638,7 +638,7 @@ def placement_trace(out):
     # K=16 and 33: no detectable difference, stated with the largest difference
     put(out, "NestPriceMinP", lo(min(pn[k]["p"] for k in (16, 33))))
     put(out, "NestPriceMaxPct", f(max(abs(pn[k]["pct"]) for k in (16, 33))))
-    # at equal K the placements differ by at most this much in mean steady latency
+    # at equal K the repetition-averaged median steady inference differs by at most this much
     put(out, "NestPriceBound", hi(max(abs(v["pct"]) for v in pn.values())))
     excess = trace.stretch_excess(RUNS)
     assert max(excess) < 0.09
