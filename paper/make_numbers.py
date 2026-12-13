@@ -804,7 +804,8 @@ def placement(out):
     put(out, "MovesOtherPaths", "48/8 and 56/8")
 
     corr = json.loads((DATA / "placement_correctness_3090.json").read_text())
-    pairs = [v for by_clip in corr.values() for v in by_clip.values()]
+    # a fresh run of correctness.py also writes a "meta" record; the rest are K -> clip -> result
+    pairs = [v for key, by_clip in corr.items() if key != "meta" for v in by_clip.values()]
     assert all(v["identical"] and v["max_abs_diff"] == 0 for v in pairs)
     put(out, "CorrectPairs", len(pairs))
 
