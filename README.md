@@ -58,14 +58,6 @@ bash paper/build.sh --final    # also refuses pending values and an unset video 
 - **Log labels**: in `data/` and the analysis output, placement `upstream` is the evenly spaced rule, demotion `copy` is copy back and `clean` is the host copy, and policies `runtime` and `deadline` are runtime switching and the deadline-aware policy.
 - **GB**: `2**30` bytes for every memory size measured or reported in this repository, as PyTorch reports them; the model's 22GB is the decimal size of its weight files.
 
-## Planning documents
-
-- `literature-survey.md`: survey of related systems
-- `proposal.md`: problem formulation, technical approach, device and maintainer
-- `novelty-feasibility-audit.md`: novelty and feasibility audit
-
-These planning documents are not revised to match the results; where their numbers or conclusions differ from the results here, the results and `data/` are authoritative.
-
 ## Repository layout
 
 ```
@@ -261,4 +253,4 @@ Set `VLA_RESULTS=results` when running experiments directly, so their output sta
 
 ## Foundation
 
-This project extends `aveeslab/oom-free-alpamayo` (commit `b724a08`), the open-source release accompanying S. Roh, H. Kim and J.-C. Kim, "OOM-Free Alpamayo via CPU-GPU Memory Swapping for Vision-Language-Action Models," IEEE RTCSA 2026, pp. 114-124, DOI 10.1109/RTCSA71153.2026.00023 (arXiv:2605.11678), which depends on NVIDIA's open Alpamayo model and inference source. The model is described in NVIDIA, Y. Wang, et al., "Alpamayo-R1: Bridging Reasoning and Action Prediction for Generalizable Autonomous Driving in the Long Tail," arXiv:2511.00088, 2025. Related work is surveyed in `literature-survey.md` and in the paper.
+This project extends `aveeslab/oom-free-alpamayo` (commit `b724a08`), the open-source release accompanying S. Roh, H. Kim and J.-C. Kim, "OOM-Free Alpamayo via CPU-GPU Memory Swapping for Vision-Language-Action Models," IEEE RTCSA 2026, pp. 114-124, DOI 10.1109/RTCSA71153.2026.00023 (arXiv:2605.11678), which depends on NVIDIA's open Alpamayo model and inference source. The model is described in NVIDIA, Y. Wang, et al., "Alpamayo-R1: Bridging Reasoning and Action Prediction for Generalizable Autonomous Driving in the Long Tail," arXiv:2511.00088, 2025. Related work is surveyed in the paper.
