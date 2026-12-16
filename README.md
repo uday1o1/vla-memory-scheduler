@@ -4,7 +4,7 @@
 **Team:** Uday Arora
 **Track:** Deployment Track
 
-**Paper:** [paper/main.pdf](paper/main.pdf) · **Video:** PENDING_VIDEO
+**Paper:** [paper/main.pdf](paper/main.pdf) · **Video:** [youtu.be/tBwOu_OnHpw](https://youtu.be/tBwOu_OnHpw)
 
 ## In brief
 
